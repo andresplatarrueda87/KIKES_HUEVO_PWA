@@ -21,7 +21,7 @@
   <script src="lib/xlsx.full.min.js"></script>
   <script src="lib/mqtt.min.js"></script>
 
-  <link rel="stylesheet" href="style.css?v=9">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 
@@ -69,7 +69,7 @@
 
   <!-- 2. RIBBON KPI SECCIONAL CAUCA -->
   <section class="kpi-ribbon">
-    <div class="kpi-card" id="kpiCardHoy">
+    <div class="kpi-card kpi-clickable" id="kpiCardHoy" onclick="window.selectPlantFilter('TODAS')" title="Clic para ver Todo Cauca">
       <div class="kpi-icon kpi-egg-wrap"><img src="egg.svg" alt="Huevo" class="kpi-egg"></div>
       <div class="kpi-content">
         <div class="kpi-title-row">
@@ -77,34 +77,52 @@
           <span class="kpi-src-tag hidden" id="kpiHoySrcTag">MQTT</span>
         </div>
         <span class="kpi-value" id="kpiTotalHoy">0 <span>Und</span></span>
-        <span class="kpi-sub" id="kpiHoyBreakdown">ALKA 1: 0 · ALKA 2: 0 · PALMAS: 0</span>
+        <span class="kpi-sub" id="kpiHoySub">0 / 38 galpones activos · Cauca</span>
       </div>
     </div>
 
-    <div class="kpi-card">
-      <div class="kpi-icon">&#128202;</div>
+    <div class="kpi-card kpi-clickable" id="kpiCardAlka1" onclick="window.selectPlantFilter('ALKA1')" title="Clic para filtrar ALKA 1">
+      <div class="kpi-icon kpi-plant-ico">
+        <span class="plant-led led-pending kpi-ico-led" data-plant-led="ALKA1"></span>
+        <span>A1</span>
+      </div>
       <div class="kpi-content">
-        <span class="kpi-title">TOTAL PERÍODO FILTRADO</span>
-        <span class="kpi-value" id="kpiTotalPeriodo">0 <span>Und</span></span>
-        <span class="kpi-sub" id="kpiPeriodoSub">0 días · Todas las plantas</span>
+        <div class="kpi-title-row">
+          <span class="kpi-title">ALKA 1 HOY</span>
+          <span class="kpi-src-tag hidden" id="kpiAlka1SrcTag">MQTT</span>
+        </div>
+        <span class="kpi-value" id="kpiTotalAlka1">0 <span>Und</span></span>
+        <span class="kpi-sub" id="kpiAlka1Sub">Galpones 1–20 · 0/20 activos</span>
       </div>
     </div>
 
-    <div class="kpi-card">
-      <div class="kpi-icon">&#127968;</div>
+    <div class="kpi-card kpi-clickable" id="kpiCardAlka2" onclick="window.selectPlantFilter('ALKA2')" title="Clic para filtrar ALKA 2">
+      <div class="kpi-icon kpi-plant-ico">
+        <span class="plant-led led-pending kpi-ico-led" data-plant-led="ALKA2"></span>
+        <span>A2</span>
+      </div>
       <div class="kpi-content">
-        <span class="kpi-title">GALPONES ACTIVOS HOY</span>
-        <span class="kpi-value" id="kpiGalponesActivos">0 / 38</span>
-        <span class="kpi-sub" id="kpiPromedioDiaSub">Prom. diario: 0 Und</span>
+        <div class="kpi-title-row">
+          <span class="kpi-title">ALKA 2 HOY</span>
+          <span class="kpi-src-tag hidden" id="kpiAlka2SrcTag">MQTT</span>
+        </div>
+        <span class="kpi-value" id="kpiTotalAlka2">0 <span>Und</span></span>
+        <span class="kpi-sub" id="kpiAlka2Sub">Galpones 21–30 · 0/10 activos</span>
       </div>
     </div>
 
-    <div class="kpi-card">
-      <div class="kpi-icon">&#128451;</div>
+    <div class="kpi-card kpi-clickable" id="kpiCardPalmas" onclick="window.selectPlantFilter('PALMAS')" title="Clic para filtrar ALKA PALMAS">
+      <div class="kpi-icon kpi-plant-ico">
+        <span class="plant-led led-pending kpi-ico-led" data-plant-led="PALMAS"></span>
+        <span>PL</span>
+      </div>
       <div class="kpi-content">
-        <span class="kpi-title">CACHÉ SQLITE LOCAL</span>
-        <span class="kpi-value" id="kpiSqliteDias">0 <span>Reg</span></span>
-        <span class="kpi-sub" id="kpiSqliteSub">0 cerrados · 0 KB</span>
+        <div class="kpi-title-row">
+          <span class="kpi-title">ALKA PALMAS HOY</span>
+          <span class="kpi-src-tag hidden" id="kpiPalmasSrcTag">MQTT</span>
+        </div>
+        <span class="kpi-value" id="kpiTotalPalmas">0 <span>Und</span></span>
+        <span class="kpi-sub" id="kpiPalmasSub">Galpones 1–8 · 0/8 activos</span>
       </div>
     </div>
   </section>
@@ -423,6 +441,6 @@
   <div id="toastContainer" class="toast-container"></div>
 
   <script src="sqlite-store.js?v=4"></script>
-  <script src="app.js?v=15"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>

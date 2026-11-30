@@ -1172,50 +1172,85 @@ function updateAllPlantFreshnessLeds() {
   });
 }
 
-function updateKpiHeaderToday(todayStr, scope, hoyDisplay, diffHoyDisplay, hoySourceTag, tAlka1, tAlka2, tPalmas) {
+function applyKpiSrcTag(tagEl, source) {
+  if (!tagEl) return;
+  if (source && source !== 'NONE') {
+    tagEl.textContent = getSourceBadgeMeta(source).text;
+    tagEl.classList.remove('hidden');
+  } else {
+    tagEl.classList.add('hidden');
+  }
+}
+
+function updatePlantKpiCard(plantCfg, eff, sameDate, prevTotal, isActive) {
+  const idMap = {
+    ALKA1: { card: 'kpiCardAlka1', val: 'kpiTotalAlka1', tag: 'kpiAlka1SrcTag', sub: 'kpiAlka1Sub' },
+    ALKA2: { card: 'kpiCardAlka2', val: 'kpiTotalAlka2', tag: 'kpiAlka2SrcTag', sub: 'kpiAlka2Sub' },
+    PALMAS: { card: 'kpiCardPalmas', val: 'kpiTotalPalmas', tag: 'kpiPalmasSrcTag', sub: 'kpiPalmasSub' }
+  };
+  const ids = idMap[plantCfg.id];
+  if (!ids) return;
+
+  const cardEl = document.getElementById(ids.card);
+  const valEl = document.getElementById(ids.val);
+  const tagEl = document.getElementById(ids.tag);
+  const subEl = document.getElementById(ids.sub);
+
+  if (cardEl) cardEl.classList.toggle('kpi-active', isActive);
+  if (valEl) {
+    const diffHtml = eff.diffVsDrive > 0
+      ? ` <small class="kpi-diff-badge">+${eff.diffVsDrive.toLocaleString()}</small>`
+      : '';
+    valEl.innerHTML = `${eff.total.toLocaleString()} <span>Und</span>${diffHtml}`;
+  }
+  applyKpiSrcTag(tagEl, eff.source);
+
+  if (subEl) {
+    const cap = plantCfg.maxGalpon - plantCfg.minGalpon + 1;
+    const timeStr = eff.latestMod
+      ? new Date(eff.latestMod).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      : '';
+    const timePart = timeStr ? ` · ${timeStr}` : '';
+    subEl.textContent = `${plantCfg.rangeLabel} · ${eff.activos}/${cap} activos${timePart}`;
+  }
+
+  if (sameDate && prevTotal !== eff.total) {
+    triggerChangeFlash(cardEl);
+    triggerChangeFlash(valEl);
+  }
+}
+
+function updateKpiHeaderToday(todayStr, scope, hoyDisplay, diffHoyDisplay, hoySourceTag, activosDisplay, capacidadGalpones, effByPlant) {
   const cardEl = document.getElementById('kpiCardHoy');
   const totalEl = document.getElementById('kpiTotalHoy');
   const srcTagEl = document.getElementById('kpiHoySrcTag');
-  const bdEl = document.getElementById('kpiHoyBreakdown');
+  const subEl = document.getElementById('kpiHoySub');
 
+  if (cardEl) cardEl.classList.toggle('kpi-active', scope === 'TODAS');
   const diffHtml = diffHoyDisplay > 0
     ? ` <small class="kpi-diff-badge">+${diffHoyDisplay.toLocaleString()}</small>`
     : '';
   totalEl.innerHTML = `${hoyDisplay.toLocaleString()} <span>Und</span>${diffHtml}`;
+  applyKpiSrcTag(srcTagEl, hoySourceTag);
 
-  if (srcTagEl) {
-    if (hoySourceTag && hoySourceTag !== 'NONE') {
-      const meta = getSourceBadgeMeta(hoySourceTag);
-      srcTagEl.textContent = meta.text;
-      srcTagEl.classList.remove('hidden');
-    } else {
-      srcTagEl.classList.add('hidden');
-    }
+  if (subEl) {
+    const scopeLabel = scope === 'TODAS' ? '3 plantas Cauca' : getPlantConfig(scope).name;
+    subEl.textContent = `${activosDisplay} / ${capacidadGalpones} galpones activos · ${scopeLabel}`;
   }
-
-  bdEl.innerHTML =
-    `<span class="kpi-plant-part" data-plant="ALKA1"><span class="plant-led led-pending" data-plant-led="ALKA1"></span>ALKA 1: ${tAlka1.toLocaleString()}</span> · ` +
-    `<span class="kpi-plant-part" data-plant="ALKA2"><span class="plant-led led-pending" data-plant-led="ALKA2"></span>ALKA 2: ${tAlka2.toLocaleString()}</span> · ` +
-    `<span class="kpi-plant-part" data-plant="PALMAS"><span class="plant-led led-pending" data-plant-led="PALMAS"></span>PALMAS: ${tPalmas.toLocaleString()}</span>`;
 
   const sameDate = MONITOR_LAST_SHOWN.kpiDate === todayStr;
-  if (sameDate) {
-    const totalChanged = MONITOR_LAST_SHOWN.kpiScope === scope && MONITOR_LAST_SHOWN.kpiTotalHoy !== hoyDisplay;
-    const alka1Changed = MONITOR_LAST_SHOWN.alka1 !== tAlka1;
-    const alka2Changed = MONITOR_LAST_SHOWN.alka2 !== tAlka2;
-    const palmasChanged = MONITOR_LAST_SHOWN.palmas !== tPalmas;
+  const tAlka1 = effByPlant.ALKA1.total;
+  const tAlka2 = effByPlant.ALKA2.total;
+  const tPalmas = effByPlant.PALMAS.total;
 
-    if (totalChanged) {
-      triggerChangeFlash(cardEl);
-      triggerChangeFlash(totalEl);
-    } else if (alka1Changed || alka2Changed || palmasChanged) {
-      triggerChangeFlash(cardEl);
-    }
-
-    if (alka1Changed) triggerChangeFlash(bdEl.querySelector('[data-plant="ALKA1"]'));
-    if (alka2Changed) triggerChangeFlash(bdEl.querySelector('[data-plant="ALKA2"]'));
-    if (palmasChanged) triggerChangeFlash(bdEl.querySelector('[data-plant="PALMAS"]'));
+  if (sameDate && MONITOR_LAST_SHOWN.kpiScope === scope && MONITOR_LAST_SHOWN.kpiTotalHoy !== hoyDisplay) {
+    triggerChangeFlash(cardEl);
+    triggerChangeFlash(totalEl);
   }
+
+  updatePlantKpiCard(PLANTS[0], effByPlant.ALKA1, sameDate, MONITOR_LAST_SHOWN.alka1, scope === 'ALKA1');
+  updatePlantKpiCard(PLANTS[1], effByPlant.ALKA2, sameDate, MONITOR_LAST_SHOWN.alka2, scope === 'ALKA2');
+  updatePlantKpiCard(PLANTS[2], effByPlant.PALMAS, sameDate, MONITOR_LAST_SHOWN.palmas, scope === 'PALMAS');
 
   MONITOR_LAST_SHOWN.kpiScope = scope;
   MONITOR_LAST_SHOWN.kpiDate = todayStr;
@@ -1279,19 +1314,8 @@ function renderAllFromSqlite() {
     document.getElementById('kpiHoyTitle').textContent = 'TOTAL CAUCA HOY';
   }
 
-  updateKpiHeaderToday(todayStr, State.selectedPlant, hoyDisplay, diffHoyDisplay, hoySourceTag, tAlka1, tAlka2, tPalmas);
+  updateKpiHeaderToday(todayStr, State.selectedPlant, hoyDisplay, diffHoyDisplay, hoySourceTag, activosDisplay, capacidadGalpones, effByPlant);
 
-  const totalPeriodo = State.filteredRows.reduce((s, r) => s + Number(r.total_produccion || 0), 0);
-  const diasUnicos = new Set(State.filteredRows.map((r) => r.fecha)).size;
-  const promDia = diasUnicos > 0 ? Math.round(totalPeriodo / diasUnicos) : 0;
-
-  document.getElementById('kpiTotalPeriodo').innerHTML = `${totalPeriodo.toLocaleString()} <span>Und</span>`;
-  document.getElementById('kpiPeriodoSub').textContent =
-    `${diasUnicos} día(s) · ${State.selectedPlant === 'TODAS' ? '3 plantas Cauca' : getPlantConfig(State.selectedPlant).name}`;
-  document.getElementById('kpiGalponesActivos').textContent = `${activosDisplay} / ${capacidadGalpones}`;
-  document.getElementById('kpiPromedioDiaSub').textContent = `Prom. diario: ${promDia.toLocaleString()} Und`;
-  document.getElementById('kpiSqliteDias').innerHTML = `${stats.totalRegistrosImportados} <span>Reg</span>`;
-  document.getElementById('kpiSqliteSub').textContent = `${stats.registrosCerrados} cerrados · ${sizeKb} KB`;
   document.getElementById('lblSqliteBadge').textContent = `SQLite: ${stats.diasUnicos} días`;
 
   const deltaHoyVsSqlite = totalHoyCauca - stats.totalHoyCauca;
