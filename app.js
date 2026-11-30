@@ -39,7 +39,7 @@ const PLANTS = [
     minGalpon: 1,
     maxGalpon: 8,
     color: '#2e9e22',
-    defaultFolderId: '0AMF9kxJDWux9Uk9PVA',
+    defaultFolderId: '0AFH0MzFHzVY8Uk9PVA',
     sections: [
       { key: 'PXPALMAS', title: 'Producción Palmas', rangeLabel: '1–8', minGalpon: 1, maxGalpon: 8 }
     ]
@@ -73,6 +73,10 @@ const CONFIG = {
 
 function loadSavedFolders() {
   const saved = JSON.parse(localStorage.getItem(CONFIG.STORAGE_KEYS.FOLDERS) || '{}');
+  if (saved.PALMAS === '0AMF9kxJDWux9Uk9PVA') {
+    saved.PALMAS = PLANTS[2].defaultFolderId;
+    localStorage.setItem(CONFIG.STORAGE_KEYS.FOLDERS, JSON.stringify(saved));
+  }
   return {
     ALKA1: saved.ALKA1 || PLANTS[0].defaultFolderId,
     ALKA2: saved.ALKA2 || PLANTS[1].defaultFolderId,
