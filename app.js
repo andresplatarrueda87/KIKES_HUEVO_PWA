@@ -880,9 +880,7 @@ const MONITOR_LAST_SHOWN = {
   kpiTotalHoy: null,
   alka1: null,
   alka2: null,
-  palmas: null,
-  monitorFecha: null,
-  plantCardTotals: { ALKA1: null, ALKA2: null, PALMAS: null }
+  palmas: null
 };
 const FLASH_TIMERS = new WeakMap();
 
@@ -1432,57 +1430,6 @@ function renderMonitorView() {
   const effByPlant = {};
   for (const p of PLANTS) {
     effByPlant[p.id] = getEffectivePlantDay(p.id, fecha, rawByPlant[p.id]);
-  }
-
-  const changedPlantIds = [];
-  const sameMonitorFecha = MONITOR_LAST_SHOWN.monitorFecha === fecha;
-
-  // Tarjetas resumen de las 3 plantas (con detección de cambio para animar las cards)
-  const summaryCards = PLANTS.map((p) => {
-    const eff = effByPlant[p.id];
-    const totalP = eff.total;
-    const activosP = eff.activos;
-    const cap = p.maxGalpon - p.minGalpon + 1;
-    const isSel = State.selectedPlant === p.id;
-    const badge = getSourceBadgeMeta(eff.source);
-    const freshness = isToday ? getPlantFreshnessMeta(p.id, eff) : null;
-    const ledCardHtml = freshness
-      ? `<span class="plant-led ${freshness.cls}" data-plant-led="${p.id}" title="${escapeHtml(freshness.title)}"></span>`
-      : '';
-    const diffHtml = eff.diffVsDrive > 0 ? `<span class="ps-diff">(+${eff.diffVsDrive.toLocaleString()})</span>` : '';
-    const timeStr = eff.latestMod
-      ? new Date(eff.latestMod).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      : '';
-    const timePart = timeStr ? ` · ${eff.source === 'MQTT' || eff.source === 'MIX' ? 'MQTT' : 'Act.'} ${timeStr}` : '';
-
-    if (sameMonitorFecha && MONITOR_LAST_SHOWN.plantCardTotals[p.id] !== totalP) {
-      changedPlantIds.push(p.id);
-    }
-    MONITOR_LAST_SHOWN.plantCardTotals[p.id] = totalP;
-
-    return `
-      <div class="plant-summary-card p-${p.id.toLowerCase()} ${eff.source === 'MQTT' || eff.source === 'MIX' ? 'is-mqtt' : ''} ${isSel ? 'selected' : ''}" data-planta="${p.id}" onclick="window.selectPlantFilter('${p.id}')">
-        <div class="ps-top">
-          <span class="ps-name-wrap">${ledCardHtml}<span class="ps-name">${p.name}</span></span>
-          <div class="ps-badges">
-            <span class="src-pill ${badge.cls}">${badge.text}</span>
-            <span class="ps-range">${p.rangeLabel}</span>
-          </div>
-        </div>
-        <div class="ps-val-row">
-          <div class="ps-val">${totalP.toLocaleString()}</div>
-          ${diffHtml}
-        </div>
-        <div class="ps-sub">${p.subtitle} · ${activosP}/${cap} galpones${timePart}</div>
-      </div>
-    `;
-  }).join('');
-
-  MONITOR_LAST_SHOWN.monitorFecha = fecha;
-  const gridResumen = document.getElementById('gridResumenPlantas');
-  gridResumen.innerHTML = summaryCards;
-  for (const pId of changedPlantIds) {
-    triggerChangeFlash(gridResumen.querySelector(`.plant-summary-card[data-planta="${pId}"]`));
   }
 
   // Secciones de galpones según planta seleccionada (dividiendo PX1 y PX2 en ALKA 1)
