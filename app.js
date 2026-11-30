@@ -106,12 +106,23 @@ function loadSavedHoySource() {
   return s === 'mqtt' || s === 'drive' || s === 'auto' ? s : 'auto';
 }
 
+const VALID_AUTO_REFRESH_MIN = new Set([0, 5, 10, 15, 30, 60, 240, 480, 1440]);
+
+function loadSavedAutoRefreshMin() {
+  const raw = localStorage.getItem(CONFIG.STORAGE_KEYS.AUTO_REFRESH_MIN);
+  if (raw === null || raw === '') return 0;
+  const parsed = parseInt(raw, 10);
+  if (VALID_AUTO_REFRESH_MIN.has(parsed)) return parsed;
+  localStorage.removeItem(CONFIG.STORAGE_KEYS.AUTO_REFRESH_MIN);
+  return 0;
+}
+
 const State = {
   accessToken: localStorage.getItem(CONFIG.STORAGE_KEYS.AUTH_TOKEN) || null,
   tokenExpiry: parseInt(localStorage.getItem(CONFIG.STORAGE_KEYS.AUTH_EXPIRY) || '0', 10),
   userInfo: JSON.parse(localStorage.getItem(CONFIG.STORAGE_KEYS.USER_INFO) || 'null'),
   folders: loadSavedFolders(),
-  autoRefreshMin: parseInt(localStorage.getItem(CONFIG.STORAGE_KEYS.AUTO_REFRESH_MIN) || '5', 10),
+  autoRefreshMin: loadSavedAutoRefreshMin(),
   hoySource: loadSavedHoySource(),
   mqttCfg: loadSavedMqttCfg(),
 
@@ -2325,7 +2336,7 @@ function initEventListeners() {
     CaucaSQLite.updatePlantFolderId('ALKA2', State.folders.ALKA2);
     CaucaSQLite.updatePlantFolderId('PALMAS', State.folders.PALMAS);
     await CaucaSQLite.persist();
-    const min = Math.max(0, parseInt(document.getElementById('inputAutoRefreshMin').value || '5', 10));
+    const min = Math.max(0, parseInt(document.getElementById('inputAutoRefreshMin').value || '0', 10));
     State.autoRefreshMin = min;
     localStorage.setItem(CONFIG.STORAGE_KEYS.AUTO_REFRESH_MIN, String(min));
     saveMqttSettingsFromUi(true);

@@ -21,7 +21,7 @@
   <script src="lib/xlsx.full.min.js"></script>
   <script src="lib/mqtt.min.js"></script>
 
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 
@@ -344,8 +344,18 @@
             <input type="text" id="inputFolderPalmas" readonly disabled>
           </div>
           <div class="form-group">
-            <label for="inputAutoRefreshMin">Auto-sincronización (minutos, 0 = manual)</label>
-            <input type="number" id="inputAutoRefreshMin" min="0" max="120" value="5">
+            <label for="inputAutoRefreshMin">Auto-sincronización Drive</label>
+            <select id="inputAutoRefreshMin">
+              <option value="0" selected>Solo manual</option>
+              <option value="5">Cada 5 minutos</option>
+              <option value="10">Cada 10 minutos</option>
+              <option value="15">Cada 15 minutos</option>
+              <option value="30">Cada 30 minutos</option>
+              <option value="60">Cada 60 minutos (1 hora)</option>
+              <option value="240">Cada 4 horas</option>
+              <option value="480">Cada 8 horas</option>
+              <option value="1440">Cada 24 horas</option>
+            </select>
           </div>
           <button class="btn-report" id="btnGuardarAjustes">Guardar Ajustes</button>
         </div>
@@ -413,6 +423,6 @@
   <div id="toastContainer" class="toast-container"></div>
 
   <script src="sqlite-store.js?v=4"></script>
-  <script src="app.js?v=14"></script>
+  <script src="app.js?v=15"></script>
 </body>
 </html>

@@ -385,7 +385,7 @@ body {
 .account-box { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: #f8fafc; padding: 12px; border-radius: 8px; border: 1px solid var(--border-color); }
 .form-group { margin: 10px 0 12px; }
 .form-group label { display: block; font-weight: 700; font-size: 12px; margin-bottom: 4px; }
-.form-group input { width: 100%; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 10px; font-size: 13px; }
+.form-group input, .form-group select { width: 100%; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 10px; font-size: 13px; background: #fff; }
 .form-group input[readonly], .form-group input:disabled { background: #f1f5f9; color: #475569; cursor: not-allowed; }
 
 .mqtt-card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
