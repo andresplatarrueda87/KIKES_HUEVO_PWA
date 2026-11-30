@@ -381,6 +381,8 @@ body {
 .badge-ALKA1 { background: #dbeafe; color: #1d4ed8; }
 .badge-ALKA2 { background: #fef3c7; color: #b45309; }
 .badge-PALMAS { background: #dcfce7; color: #15803d; }
+.badge-consolidado { background: #e0f2fe; color: #075985; margin-left: 4px; }
+.badge-csv { background: #f1f5f9; color: #475569; margin-left: 4px; }
 
 .sqlite-summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
 .sqlite-stat { background: #f8fafc; border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 12px; }

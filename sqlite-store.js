@@ -90,8 +90,18 @@ const CaucaSQLite = (() => {
         cerrada INTEGER NOT NULL DEFAULT 0,
         total_planta INTEGER NOT NULL DEFAULT 0,
         fecha_importacion TEXT NOT NULL,
+        source_type TEXT NOT NULL DEFAULT 'CSV',
         PRIMARY KEY (planta, fecha),
         FOREIGN KEY (planta) REFERENCES plantas(id)
+      );
+
+      CREATE TABLE IF NOT EXISTS consolidados_importados (
+        file_id TEXT PRIMARY KEY,
+        month_key TEXT NOT NULL,
+        file_name TEXT NOT NULL,
+        modified_time TEXT,
+        plants_mask TEXT NOT NULL,
+        fecha_importacion TEXT NOT NULL
       );
 
       CREATE TABLE IF NOT EXISTS produccion_galpon (
@@ -126,6 +136,20 @@ const CaucaSQLite = (() => {
     `);
 
     seedCatalogs();
+    migrateLegacySchema();
+  }
+
+  function migrateLegacySchema() {
+    const cols = queryAll(`PRAGMA table_info(fechas_importadas)`);
+    const hasSourceType = cols.some((c) => c.name === 'source_type');
+    if (!hasSourceType) {
+      db.run(`ALTER TABLE fechas_importadas ADD COLUMN source_type TEXT NOT NULL DEFAULT 'CSV'`);
+      db.run(`
+        UPDATE fechas_importadas
+        SET source_type = 'CONSOLIDADO_CAUCA'
+        WHERE UPPER(file_name) LIKE 'CAUCA_%' OR UPPER(file_name) LIKE 'CONSOLIDADO_CAUCA_%'
+      `);
+    }
   }
 
   function seedCatalogs() {
@@ -210,32 +234,85 @@ const CaucaSQLite = (() => {
     return queryAll(`SELECT * FROM fechas_importadas ORDER BY fecha DESC, planta ASC`);
   }
 
-  async function savePlantDay(planta, fecha, fileMeta, galponRows, totalPlanta, cerrada) {
-    if (!db) return;
-    const nowIso = new Date().toISOString();
+  function getConsolidatedSyncMap() {
+    const rows = queryAll(`SELECT * FROM consolidados_importados`);
+    const map = new Map();
+    for (const r of rows) {
+      map.set(r.file_id, r);
+    }
+    return map;
+  }
 
+  function inferSourceType(fileMeta, sourceType) {
+    if (sourceType) return sourceType;
+    const fname = String(fileMeta?.name || '').toUpperCase();
+    return (fname.startsWith('CAUCA_') || fname.startsWith('CONSOLIDADO_CAUCA_'))
+      ? 'CONSOLIDADO_CAUCA'
+      : 'CSV';
+  }
+
+  async function savePlantDaysBatch(items, consolidatedMeta = null) {
+    if (!db) return 0;
+    const validItems = Array.isArray(items) ? items : [];
+    if (validItems.length === 0 && !consolidatedMeta) return 0;
+
+    const nowIso = new Date().toISOString();
     db.run('BEGIN TRANSACTION');
     try {
-      db.run('DELETE FROM produccion_galpon WHERE planta = ? AND fecha = ?', [planta, fecha]);
-
+      const delProd = db.prepare('DELETE FROM produccion_galpon WHERE planta = ? AND fecha = ?');
       const insGalp = db.prepare(`INSERT OR IGNORE INTO galpones (planta, numero, codigo, nombre, nucleo) VALUES (?, ?, ?, ?, ?)`);
-      const ins = db.prepare(`
+      const insProd = db.prepare(`
         INSERT INTO produccion_galpon (planta, fecha, numero_galpon, codigo_galpon, nombre_galpon, total_produccion)
         VALUES (?, ?, ?, ?, ?, ?)
       `);
-      for (const r of galponRows) {
-        insGalp.run([planta, r.numeroGalpon, r.codigoGalpon, r.nombreGalpon, planta]);
-        ins.run([planta, fecha, r.numeroGalpon, r.codigoGalpon, r.nombreGalpon, r.totalProduccion]);
-      }
-      insGalp.free();
-      ins.free();
+      const insMeta = db.prepare(`
+        INSERT OR REPLACE INTO fechas_importadas
+        (planta, fecha, file_id, file_name, modified_time, cerrada, total_planta, fecha_importacion, source_type)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
 
-      db.run(
-        `INSERT OR REPLACE INTO fechas_importadas
-         (planta, fecha, file_id, file_name, modified_time, cerrada, total_planta, fecha_importacion)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [planta, fecha, fileMeta.id, fileMeta.name, fileMeta.modifiedTime || '', cerrada ? 1 : 0, totalPlanta, nowIso]
-      );
+      try {
+        for (const item of validItems) {
+          const { planta, fecha, fileMeta, galponRows, totalPlanta, cerrada, sourceType } = item;
+          delProd.run([planta, fecha]);
+          for (const r of galponRows) {
+            insGalp.run([planta, r.numeroGalpon, r.codigoGalpon, r.nombreGalpon, planta]);
+            insProd.run([planta, fecha, r.numeroGalpon, r.codigoGalpon, r.nombreGalpon, r.totalProduccion]);
+          }
+          insMeta.run([
+            planta,
+            fecha,
+            fileMeta.id,
+            fileMeta.name,
+            fileMeta.modifiedTime || '',
+            cerrada ? 1 : 0,
+            totalPlanta,
+            nowIso,
+            inferSourceType(fileMeta, sourceType)
+          ]);
+        }
+      } finally {
+        delProd.free();
+        insGalp.free();
+        insProd.free();
+        insMeta.free();
+      }
+
+      if (consolidatedMeta) {
+        db.run(
+          `INSERT OR REPLACE INTO consolidados_importados
+           (file_id, month_key, file_name, modified_time, plants_mask, fecha_importacion)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [
+            consolidatedMeta.fileId,
+            consolidatedMeta.monthKey,
+            consolidatedMeta.fileName,
+            consolidatedMeta.modifiedTime || '',
+            consolidatedMeta.plantsMask || 'ALKA1,ALKA2,PALMAS',
+            nowIso
+          ]
+        );
+      }
 
       db.run('COMMIT');
     } catch (err) {
@@ -244,6 +321,27 @@ const CaucaSQLite = (() => {
     }
 
     await persist();
+    return validItems.length;
+  }
+
+  async function savePlantDay(planta, fecha, fileMeta, galponRows, totalPlanta, cerrada, sourceType = null) {
+    return savePlantDaysBatch([{ planta, fecha, fileMeta, galponRows, totalPlanta, cerrada, sourceType }]);
+  }
+
+  async function closePastDatesBefore(todayStr, planta = null) {
+    if (!db || !todayStr) return 0;
+    const rows = planta
+      ? queryAll(`SELECT COUNT(*) AS cnt FROM fechas_importadas WHERE fecha < ? AND cerrada = 0 AND planta = ?`, [todayStr, planta])
+      : queryAll(`SELECT COUNT(*) AS cnt FROM fechas_importadas WHERE fecha < ? AND cerrada = 0`, [todayStr]);
+    const cnt = Number(rows[0]?.cnt || 0);
+    if (cnt === 0) return 0;
+    if (planta) {
+      db.run(`UPDATE fechas_importadas SET cerrada = 1 WHERE fecha < ? AND cerrada = 0 AND planta = ?`, [todayStr, planta]);
+    } else {
+      db.run(`UPDATE fechas_importadas SET cerrada = 1 WHERE fecha < ? AND cerrada = 0`, [todayStr]);
+    }
+    await persist();
+    return cnt;
   }
 
   function queryProduction(planta = 'TODAS', fechaInicio = null, fechaFin = null, numeroGalpon = 0) {
@@ -360,7 +458,10 @@ const CaucaSQLite = (() => {
     persist,
     getImportedMapForPlant,
     getAllImportedMeta,
+    getConsolidatedSyncMap,
     savePlantDay,
+    savePlantDaysBatch,
+    closePastDatesBefore,
     queryProduction,
     getDayData,
     getPlantTotalsForDate,
