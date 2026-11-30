@@ -134,7 +134,7 @@ const CaucaSQLite = (() => {
     const plantasSeed = [
       ['ALKA1', 'CAUCA', 'ALKA 1', 'Producción 1 y 2', '1YH-koHjnW_SowWWF5bG_2YjTrjn_CHGo', 1],
       ['ALKA2', 'CAUCA', 'ALKA 2', 'Producción 3', '1pRKUndHR9qpDtfHAY__IIDChzHxxVUZl', 2],
-      ['PALMAS', 'CAUCA', 'ALKA PALMAS', 'Hotraco Orion', '0AFH0MzFHzVY8Uk9PVA', 3]
+      ['PALMAS', 'CAUCA', 'ALKA PALMAS', 'Hotraco Orion', '14SYZeYfgcxoP-YxBFxTzGXkHW_Fhu1da', 3]
     ];
     const insP = db.prepare(`INSERT OR IGNORE INTO plantas (id, id_seccional, nombre, subtitulo, folder_id, orden) VALUES (?, ?, ?, ?, ?, ?)`);
     const updP = db.prepare(`UPDATE plantas SET folder_id = ? WHERE id = ?`);

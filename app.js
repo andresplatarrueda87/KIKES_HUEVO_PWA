@@ -39,7 +39,7 @@ const PLANTS = [
     minGalpon: 1,
     maxGalpon: 8,
     color: '#2e9e22',
-    defaultFolderId: '0AFH0MzFHzVY8Uk9PVA',
+    defaultFolderId: '14SYZeYfgcxoP-YxBFxTzGXkHW_Fhu1da',
     sections: [
       { key: 'PXPALMAS', title: 'Producción Palmas', rangeLabel: '1–8', minGalpon: 1, maxGalpon: 8 }
     ]
