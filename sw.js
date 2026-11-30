@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kikes-huevo-cauca-pwa-v12';
+const CACHE_NAME = 'kikes-huevo-cauca-pwa-v14';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -21,7 +21,11 @@ const STATIC_ASSETS = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(STATIC_ASSETS)));
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((c) =>
+      Promise.all(STATIC_ASSETS.map((url) => c.add(new Request(url, { cache: 'no-cache' }))))
+    )
+  );
   self.skipWaiting();
 });
 
@@ -34,15 +38,22 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.url.includes('googleapis.com') || event.request.url.includes('google.com')) return;
+  if (event.request.method !== 'GET') return;
+
+  const url = new URL(event.request.url);
+  const fetchReq = url.origin === self.location.origin
+    ? new Request(event.request, { cache: 'no-cache' })
+    : event.request;
+
   event.respondWith(
-    fetch(event.request)
+    fetch(fetchReq)
       .then((res) => {
-        if (res && res.ok && event.request.method === 'GET') {
+        if (res && res.ok) {
           const clone = res.clone();
           caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
         }
         return res;
       })
-      .catch(() => caches.match(event.request).then((c) => c || (event.request.mode === 'navigate' ? caches.match('./index.html') : undefined)))
+      .catch(() => caches.match(event.request, { ignoreSearch: true }).then((c) => c || (event.request.mode === 'navigate' ? caches.match('./index.html') : undefined)))
   );
 });

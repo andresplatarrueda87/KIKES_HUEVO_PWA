@@ -137,9 +137,13 @@ const CaucaSQLite = (() => {
       ['PALMAS', 'CAUCA', 'ALKA PALMAS', 'Hotraco Orion', '0AFH0MzFHzVY8Uk9PVA', 3]
     ];
     const insP = db.prepare(`INSERT OR IGNORE INTO plantas (id, id_seccional, nombre, subtitulo, folder_id, orden) VALUES (?, ?, ?, ?, ?, ?)`);
-    for (const p of plantasSeed) insP.run(p);
+    const updP = db.prepare(`UPDATE plantas SET folder_id = ? WHERE id = ?`);
+    for (const p of plantasSeed) {
+      insP.run(p);
+      updP.run([p[4], p[0]]);
+    }
     insP.free();
-    db.run(`UPDATE plantas SET folder_id = '0AFH0MzFHzVY8Uk9PVA' WHERE id = 'PALMAS' AND folder_id = '0AMF9kxJDWux9Uk9PVA'`);
+    updP.free();
 
     const insG = db.prepare(`INSERT OR IGNORE INTO galpones (planta, numero, codigo, nombre, nucleo) VALUES (?, ?, ?, ?, ?)`);
     for (let n = 1; n <= 20; n++) {
