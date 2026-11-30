@@ -1879,6 +1879,163 @@ function exportPlainCsv(rows, filename) {
   showToast(`Archivo plano exportado: ${filename}`, 'success');
 }
 
+function getVisiblePlantsForExport() {
+  return State.selectedPlant === 'TODAS' ? PLANTS : PLANTS.filter((p) => p.id === State.selectedPlant);
+}
+
+function buildGalponDividedSheets(rows) {
+  const datesAsc = Array.from(new Set(rows.map((r) => r.fecha))).sort();
+  const isMultiDay = datesAsc.length > 1;
+  const visiblePlants = getVisiblePlantsForExport();
+  const galponFilter = Number(document.getElementById('filtroGalpon')?.value || 0);
+
+  const byPlantDateGalpon = new Map();
+  const galponMeta = new Map();
+  for (const r of rows) {
+    const key = `${r.planta}|${r.fecha}`;
+    if (!byPlantDateGalpon.has(key)) byPlantDateGalpon.set(key, new Map());
+    const num = Number(r.numero_galpon);
+    byPlantDateGalpon.get(key).set(num, Number(r.total_produccion || 0));
+
+    const metaKey = `${r.planta}|${num}`;
+    if (!galponMeta.has(metaKey)) {
+      galponMeta.set(metaKey, {
+        codigo: r.codigo_galpon || `GALPON${num}`,
+        nombre: r.nombre_galpon || `Galpón ${num}`
+      });
+    }
+  }
+
+  const colHeaders = ['Planta', 'Galpon', 'Codigo', 'Nombre', ...datesAsc, ...(isMultiDay ? ['Total'] : [])];
+  const aoa = [];
+  const plantSheets = [];
+  const caucaByDate = new Map(datesAsc.map((f) => [f, 0]));
+
+  for (const p of visiblePlants) {
+    const plantSubtotals = new Map(datesAsc.map((f) => [f, 0]));
+    const plantRows = [];
+
+    for (let n = p.minGalpon; n <= p.maxGalpon; n++) {
+      if (galponFilter > 0 && n !== galponFilter) continue;
+      const meta = galponMeta.get(`${p.id}|${n}`) || { codigo: `GALPON${n}`, nombre: `Galpón ${n}` };
+      let rowTotal = 0;
+      const dateVals = datesAsc.map((f) => {
+        const val = byPlantDateGalpon.get(`${p.id}|${f}`)?.get(n) || 0;
+        rowTotal += val;
+        plantSubtotals.set(f, plantSubtotals.get(f) + val);
+        caucaByDate.set(f, caucaByDate.get(f) + val);
+        return val;
+      });
+      plantRows.push([p.name, n, meta.codigo, meta.nombre, ...dateVals, ...(isMultiDay ? [rowTotal] : [])]);
+    }
+
+    if (plantRows.length === 0) continue;
+
+    let plantGrandTotal = 0;
+    const subtotalVals = datesAsc.map((f) => {
+      const s = plantSubtotals.get(f) || 0;
+      plantGrandTotal += s;
+      return s;
+    });
+    const subtotalRow = [p.name, 'SUBTOTAL', `TOTAL_${p.id}`, `SUBTOTAL ${p.name}`, ...subtotalVals, ...(isMultiDay ? [plantGrandTotal] : [])];
+    const banner = `=== ${p.name} (Galpones ${p.rangeLabel}) ===`;
+    const sheetName = p.name.replace(/\s+/g, '_').slice(0, 31);
+
+    plantSheets.push({
+      sheetName,
+      aoa: [[banner], colHeaders, ...plantRows, subtotalRow]
+    });
+
+    if (aoa.length > 0) aoa.push([]);
+    aoa.push([banner]);
+    aoa.push(colHeaders);
+    for (const r of plantRows) aoa.push(r);
+    aoa.push(subtotalRow);
+  }
+
+  if (plantSheets.length > 1) {
+    let caucaGrandTotal = 0;
+    const caucaVals = datesAsc.map((f) => {
+      const s = caucaByDate.get(f) || 0;
+      caucaGrandTotal += s;
+      return s;
+    });
+    aoa.push([]);
+    aoa.push(['CAUCA', 'TOTAL', 'TOTAL_CAUCA', 'TOTAL SECCIONAL CAUCA', ...caucaVals, ...(isMultiDay ? [caucaGrandTotal] : [])]);
+  }
+
+  return { aoa, plantSheets, colCount: colHeaders.length };
+}
+
+function buildPorPlantaSheets(rows) {
+  const visiblePlants = getVisiblePlantsForExport();
+  const datesAsc = Array.from(new Set(rows.map((r) => r.fecha))).sort();
+
+  const dailyByPlant = new Map();
+  const galponesActivosByPlant = new Map();
+  const daysWithDataByPlant = new Map();
+  const totalByPlant = new Map();
+
+  for (const r of rows) {
+    const val = Number(r.total_produccion || 0);
+    const key = `${r.planta}|${r.fecha}`;
+    dailyByPlant.set(key, (dailyByPlant.get(key) || 0) + val);
+    totalByPlant.set(r.planta, (totalByPlant.get(r.planta) || 0) + val);
+    if (val > 0) {
+      if (!galponesActivosByPlant.has(r.planta)) galponesActivosByPlant.set(r.planta, new Set());
+      galponesActivosByPlant.get(r.planta).add(Number(r.numero_galpon));
+      if (!daysWithDataByPlant.has(r.planta)) daysWithDataByPlant.set(r.planta, new Set());
+      daysWithDataByPlant.get(r.planta).add(r.fecha);
+    }
+  }
+
+  const grandTotal = Array.from(totalByPlant.values()).reduce((a, b) => a + b, 0);
+  const resumenPlanta = visiblePlants.map((p) => {
+    const total = totalByPlant.get(p.id) || 0;
+    const dias = daysWithDataByPlant.get(p.id)?.size || 0;
+    const activos = galponesActivosByPlant.get(p.id)?.size || 0;
+    const pct = grandTotal > 0 ? Number(((total / grandTotal) * 100).toFixed(2)) : 0;
+    return {
+      Planta: p.name,
+      Galpones_Rango: p.rangeLabel,
+      Dias_Con_Dato: dias,
+      Galpones_Activos: activos,
+      Total_Produccion: total,
+      Promedio_Diario: dias > 0 ? Math.round(total / dias) : 0,
+      Participacion_Pct: pct
+    };
+  });
+
+  if (visiblePlants.length > 1) {
+    const allDays = new Set(rows.filter((r) => Number(r.total_produccion || 0) > 0).map((r) => r.fecha)).size;
+    resumenPlanta.push({
+      Planta: 'TOTAL SECCIONAL CAUCA',
+      Galpones_Rango: '1–30 + Palmas',
+      Dias_Con_Dato: allDays,
+      Galpones_Activos: visiblePlants.reduce((s, p) => s + (galponesActivosByPlant.get(p.id)?.size || 0), 0),
+      Total_Produccion: grandTotal,
+      Promedio_Diario: allDays > 0 ? Math.round(grandTotal / allDays) : 0,
+      Participacion_Pct: grandTotal > 0 ? 100 : 0
+    });
+  }
+
+  const detalleDiarioAoa = [];
+  for (const p of visiblePlants) {
+    if (detalleDiarioAoa.length > 0) detalleDiarioAoa.push([]);
+    detalleDiarioAoa.push([`=== ${p.name} (Galpones ${p.rangeLabel}) ===`]);
+    detalleDiarioAoa.push(['Planta', 'Fecha', 'Total_Planta']);
+    let sub = 0;
+    for (const f of datesAsc) {
+      const val = dailyByPlant.get(`${p.id}|${f}`) || 0;
+      sub += val;
+      detalleDiarioAoa.push([p.name, f, val]);
+    }
+    detalleDiarioAoa.push([p.name, 'TOTAL', sub]);
+  }
+
+  return { resumenPlanta, detalleDiarioAoa };
+}
+
 function exportExcelWorkbook(rows, filename) {
   if (!rows || rows.length === 0) {
     showToast('No hay datos para exportar.', 'error');
@@ -1888,6 +2045,14 @@ function exportExcelWorkbook(rows, filename) {
     showToast('Librería XLSX no disponible.', 'error');
     return;
   }
+
+  const modo = document.getElementById('selectExcelModo')?.value || 'estandar';
+  const applyCols = (ws, colCount) => {
+    const cols = [{ wch: 16 }, { wch: 11 }, { wch: 14 }, { wch: 24 }];
+    for (let i = 4; i < colCount; i++) cols.push({ wch: 13 });
+    ws['!cols'] = cols;
+    return ws;
+  };
 
   const resumenCauca = aggregateByPeriod(rows, 'dia').map((g) => ({
     Fecha: g.periodo,
@@ -1910,10 +2075,125 @@ function exportExcelWorkbook(rows, filename) {
     }));
 
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumenCauca), 'Resumen_Cauca');
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(detalle), 'Detalle_Galpones');
-  XLSX.writeFile(wb, filename);
-  showToast(`Excel exportado: ${filename}`, 'success');
+  const galponData = (modo === 'por_galpon' || modo === 'completo') ? buildGalponDividedSheets(rows) : null;
+  const plantaData = (modo === 'por_planta' || modo === 'completo') ? buildPorPlantaSheets(rows) : null;
+
+  if (modo === 'estandar') {
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumenCauca), 'Resumen_Cauca');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(detalle), 'Detalle_Galpones');
+  } else if (modo === 'por_galpon') {
+    XLSX.utils.book_append_sheet(wb, applyCols(XLSX.utils.aoa_to_sheet(galponData.aoa), galponData.colCount), 'Por_Galpon');
+    for (const ps of galponData.plantSheets) {
+      XLSX.utils.book_append_sheet(wb, applyCols(XLSX.utils.aoa_to_sheet(ps.aoa), galponData.colCount), ps.sheetName);
+    }
+  } else if (modo === 'por_planta') {
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(plantaData.resumenPlanta), 'Resumen_Por_Planta');
+    XLSX.utils.book_append_sheet(wb, applyCols(XLSX.utils.aoa_to_sheet(plantaData.detalleDiarioAoa), 3), 'Diario_Por_Planta');
+    const galponSheets = buildGalponDividedSheets(rows);
+    for (const ps of galponSheets.plantSheets) {
+      XLSX.utils.book_append_sheet(wb, applyCols(XLSX.utils.aoa_to_sheet(ps.aoa), galponSheets.colCount), ps.sheetName);
+    }
+  } else {
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumenCauca), 'Resumen_Cauca');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(plantaData.resumenPlanta), 'Resumen_Por_Planta');
+    XLSX.utils.book_append_sheet(wb, applyCols(XLSX.utils.aoa_to_sheet(galponData.aoa), galponData.colCount), 'Por_Galpon');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(detalle), 'Detalle_Galpones');
+    for (const ps of galponData.plantSheets) {
+      XLSX.utils.book_append_sheet(wb, applyCols(XLSX.utils.aoa_to_sheet(ps.aoa), galponData.colCount), ps.sheetName);
+    }
+  }
+
+  const modeTagMap = {
+    estandar: '',
+    por_galpon: '_PorGalpon',
+    por_planta: '_PorPlanta',
+    completo: '_Completo'
+  };
+  const tag = modeTagMap[modo] || '';
+  const finalName = tag && filename.endsWith('.xlsx')
+    ? `${filename.slice(0, -5)}${tag}.xlsx`
+    : filename;
+
+  XLSX.writeFile(wb, finalName);
+  showToast(`Excel exportado: ${finalName}`, 'success');
+}
+
+async function copyMonitorToClipboard() {
+  try {
+    const fecha = document.getElementById('selectFechaMonitor')?.value || getLocalDateStr();
+    const incluirCero = document.getElementById('chkIncluirCero')?.checked ?? true;
+    const isTodas = State.selectedPlant === 'TODAS';
+    const targetPlants = isTodas ? PLANTS : PLANTS.filter((p) => p.id === State.selectedPlant);
+
+    const allDayRows = CaucaSQLite.getDayData(fecha, 'TODAS');
+    const rawByPlant = { ALKA1: [], ALKA2: [], PALMAS: [] };
+    for (const r of allDayRows) {
+      if (rawByPlant[r.planta]) rawByPlant[r.planta].push(r);
+    }
+
+    const lines = [];
+    let totalValores = 0;
+
+    for (const p of targetPlants) {
+      const eff = getEffectivePlantDay(p.id, fecha, rawByPlant[p.id]);
+      const byNum = new Map((eff.rows || []).map((r) => [Number(r.numero_galpon), Number(r.total_produccion || 0)]));
+      if ((eff.rows || []).length > 0) totalValores += eff.rows.length;
+
+      if (isTodas) {
+        if (lines.length > 0) lines.push('');
+        lines.push(p.name);
+      }
+
+      for (let n = p.minGalpon; n <= p.maxGalpon; n++) {
+        const valor = byNum.get(n) ?? 0;
+        if (valor === 0 && !incluirCero) {
+          lines.push('');
+        } else {
+          lines.push(valor);
+        }
+      }
+    }
+
+    if (lines.length === 0) {
+      showToast('No hay contadores disponibles para copiar.', 'error');
+      return;
+    }
+
+    const textoPortapapeles = lines.join('\r\n');
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(textoPortapapeles);
+    } else {
+      const textArea = document.createElement('textarea');
+      textArea.value = textoPortapapeles;
+      textArea.style.position = 'fixed';
+      textArea.style.left = '-999999px';
+      textArea.style.top = '-999999px';
+      document.body.appendChild(textArea);
+      textArea.focus();
+      textArea.select();
+      document.execCommand('copy');
+      textArea.remove();
+    }
+
+    const btn = document.getElementById('btnCopiarClip');
+    if (btn) {
+      const origHtml = btn.innerHTML;
+      btn.innerHTML = '&#10003; ¡Copiado!';
+      btn.classList.add('copied');
+      setTimeout(() => {
+        btn.innerHTML = origHtml;
+        btn.classList.remove('copied');
+      }, 2200);
+    }
+
+    const scopeMsg = isTodas
+      ? `Todas las plantas (${fecha}) copiadas con divisiones por planta`
+      : `${targetPlants[0].name} (${targetPlants[0].rangeLabel}, ${fecha}) copiado en 1 columna`;
+    showToast(`${scopeMsg}${totalValores === 0 ? ' (en 0)' : ''}.`, 'success');
+  } catch (err) {
+    console.error('Error copiando al portapapeles:', err);
+    showToast(`Error al copiar al portapapeles: ${err.message}`, 'error');
+  }
 }
 
 function triggerDownload(blob, filename) {
@@ -1984,7 +2264,8 @@ function initEventListeners() {
     });
   });
 
-  // Exportaciones
+  // Exportaciones y portapapeles
+  document.getElementById('btnCopiarClip')?.addEventListener('click', copyMonitorToClipboard);
   document.getElementById('btnExportHoyCsv').addEventListener('click', () => {
     const today = getLocalDateStr();
     exportPlainCsv(getEffectiveTodayRows(State.selectedPlant), `KIKES_CAUCA_Hoy_${State.selectedPlant}_${today}.csv`);

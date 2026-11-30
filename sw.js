@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kikes-huevo-cauca-pwa-v11';
+const CACHE_NAME = 'kikes-huevo-cauca-pwa-v12';
 const STATIC_ASSETS = [
   './',
   './index.html',

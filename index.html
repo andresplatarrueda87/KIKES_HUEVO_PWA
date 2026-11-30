@@ -21,7 +21,7 @@
   <script src="lib/xlsx.full.min.js"></script>
   <script src="lib/mqtt.min.js"></script>
 
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 
@@ -147,11 +147,26 @@
   <!-- 5. SUB-BARRA DE EXPORTACIÓN -->
   <section class="actions-subbar">
     <div class="export-group">
+      <button class="btn-export btn-clip" id="btnCopiarClip" title="Copiar contadores del día seleccionado para Google Sheets">&#128203; Copiar al Portapapeles</button>
+      <label class="chk-incluir-cero-label" title="Si no está marcado, los galpones con valor 0 se copian como fila en blanco">
+        <input type="checkbox" id="chkIncluirCero" checked> Incluir 0
+      </label>
+      <span class="export-divider"></span>
       <button class="btn-export" id="btnExportHoyCsv">&#128196; Plano Hoy (.csv)</button>
       <button class="btn-export btn-excel" id="btnExportHoyExcel">&#128202; Excel Hoy (.xlsx)</button>
       <span class="export-divider"></span>
       <button class="btn-export" id="btnExportDispCsv">&#128196; Plano Disponibles (.csv)</button>
       <button class="btn-export btn-excel" id="btnExportDispExcel">&#128202; Excel Disponibles (.xlsx)</button>
+
+      <div class="csv-sep-box" title="Selecciona cómo estructurar el archivo Excel exportado">
+        <label for="selectExcelModo">Excel:</label>
+        <select id="selectExcelModo">
+          <option value="estandar">Estándar (Resumen + Detalle)</option>
+          <option value="por_galpon">Por Galpón (División por Planta)</option>
+          <option value="por_planta">Por Planta (Resumen + Hojas)</option>
+          <option value="completo">Completo (Todo en Uno)</option>
+        </select>
+      </div>
 
       <div class="csv-sep-box">
         <label for="selectSeparadorCsv">Sep:</label>
@@ -397,6 +412,6 @@
   <div id="toastContainer" class="toast-container"></div>
 
   <script src="sqlite-store.js?v=3"></script>
-  <script src="app.js?v=11"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>
