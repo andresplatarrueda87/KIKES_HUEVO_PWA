@@ -21,7 +21,7 @@
   <script src="lib/xlsx.full.min.js"></script>
   <script src="lib/mqtt.min.js"></script>
 
-  <link rel="stylesheet" href="style.css?v=10">
+  <link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 
@@ -249,13 +249,15 @@
     <section id="tabConsolidado" class="tab-content hidden">
       <div class="chart-box" id="boxGrafica">
         <div class="chart-header">
-          <div class="chart-title">
+          <div class="chart-title" id="lblChartTitle">
             &#128202; Consolidado Seccional Cauca (<span id="lblPeriodosAnalizados">0</span> períodos)
           </div>
           <button class="btn-filter btn-sm" id="btnToggleGrafica">&#128065; Ocultar Gráfica</button>
         </div>
-        <div class="chart-wrapper">
-          <canvas id="canvasChartConsolidado"></canvas>
+        <div class="chart-scroll" id="chartScrollBox">
+          <div class="chart-wrapper">
+            <canvas id="canvasChartConsolidado"></canvas>
+          </div>
         </div>
       </div>
 
@@ -439,6 +441,6 @@
   <div id="toastContainer" class="toast-container"></div>
 
   <script src="sqlite-store.js?v=4"></script>
-  <script src="app.js?v=17"></script>
+  <script src="app.js?v=18"></script>
 </body>
 </html>

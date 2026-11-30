@@ -1781,6 +1781,7 @@ function initChart() {
         tooltip: {
           callbacks: {
             label: (ctx) => {
+              if (ctx.raw === null || ctx.raw === undefined) return null;
               const val = Number(ctx.parsed?.y || 0);
               return ` ${ctx.dataset.label}: ${val.toLocaleString()} huevos`;
             },
@@ -1788,12 +1789,15 @@ function initChart() {
               if (!items || items.length === 0) return '';
               const chart = items[0].chart;
               const idx = items[0].dataIndex;
+              let nonNullCount = 0;
               let total = 0;
               chart.data.datasets.forEach((ds, i) => {
-                if (chart.isDatasetVisible(i)) {
+                if (chart.isDatasetVisible(i) && ds.data[idx] !== null && ds.data[idx] !== undefined) {
+                  nonNullCount++;
                   total += Number(ds.data[idx] || 0);
                 }
               });
+              if (nonNullCount <= 1) return '';
               return `Total: ${total.toLocaleString()} huevos`;
             }
           }
@@ -1813,14 +1817,85 @@ function initChart() {
 
 function updateStackedChart(rows, mode) {
   if (!State.chart) return;
-  const chartMode = (mode === 'mes' || mode === 'semana') ? mode : 'dia';
-  const grouped = aggregateByPeriod(rows, chartMode).reverse();
-  document.getElementById('lblPeriodosAnalizados').textContent = grouped.length;
 
-  State.chart.data.labels = grouped.map((g) => g.periodo);
-  State.chart.data.datasets[0].data = grouped.map((g) => g.ALKA1);
-  State.chart.data.datasets[1].data = grouped.map((g) => g.ALKA2);
-  State.chart.data.datasets[2].data = grouped.map((g) => g.PALMAS);
+  const titleEl = document.getElementById('lblChartTitle');
+  const wrapperEl = document.querySelector('#chartScrollBox .chart-wrapper');
+  const plantOrder = { ALKA1: 1, ALKA2: 2, PALMAS: 3 };
+  const plantShort = { ALKA1: 'A1', ALKA2: 'A2', PALMAS: 'PL' };
+
+  const visibleIds = new Set(
+    (State.selectedPlant === 'TODAS' ? PLANTS : PLANTS.filter((p) => p.id === State.selectedPlant)).map((p) => p.id)
+  );
+  State.chart.data.datasets[0].hidden = !visibleIds.has('ALKA1');
+  State.chart.data.datasets[1].hidden = !visibleIds.has('ALKA2');
+  State.chart.data.datasets[2].hidden = !visibleIds.has('PALMAS');
+
+  let count = 0;
+  let minWidthPx = 0;
+
+  if (mode === 'dia_galpon') {
+    const sorted = rows
+      .slice()
+      .sort((a, b) => a.fecha.localeCompare(b.fecha) || (plantOrder[a.planta] || 9) - (plantOrder[b.planta] || 9) || Number(a.numero_galpon) - Number(b.numero_galpon));
+
+    count = sorted.length;
+    State.chart.options.scales.x.stacked = true;
+    State.chart.options.scales.y.stacked = true;
+    State.chart.options.scales.x.ticks = { autoSkip: false, maxRotation: 60, minRotation: 40, font: { size: 10 } };
+
+    State.chart.data.labels = sorted.map((r) => `${r.fecha.slice(5)} · ${plantShort[r.planta] || r.planta} G${r.numero_galpon}`);
+    State.chart.data.datasets[0].data = sorted.map((r) => (r.planta === 'ALKA1' ? Number(r.total_produccion || 0) : null));
+    State.chart.data.datasets[1].data = sorted.map((r) => (r.planta === 'ALKA2' ? Number(r.total_produccion || 0) : null));
+    State.chart.data.datasets[2].data = sorted.map((r) => (r.planta === 'PALMAS' ? Number(r.total_produccion || 0) : null));
+
+    if (count > 35) minWidthPx = count * 20;
+    if (titleEl) {
+      titleEl.innerHTML = `&#128202; Día, Planta y Galpón (<span id="lblPeriodosAnalizados">${count}</span> barras)`;
+    }
+  } else if (mode === 'dia_planta') {
+    const grouped = aggregateByPeriod(rows, 'dia').reverse();
+    count = grouped.length;
+
+    State.chart.options.scales.x.stacked = false;
+    State.chart.options.scales.y.stacked = false;
+    State.chart.options.scales.x.ticks = { autoSkip: true, maxRotation: 0, minRotation: 0, font: { size: 11 } };
+
+    State.chart.data.labels = grouped.map((g) => g.periodo);
+    State.chart.data.datasets[0].data = grouped.map((g) => g.ALKA1);
+    State.chart.data.datasets[1].data = grouped.map((g) => g.ALKA2);
+    State.chart.data.datasets[2].data = grouped.map((g) => g.PALMAS);
+
+    const barsPerDay = Math.max(1, visibleIds.size);
+    if (count * barsPerDay > 24) minWidthPx = count * barsPerDay * 22;
+    if (titleEl) {
+      titleEl.innerHTML = `&#128202; Comparativo Día y Planta (<span id="lblPeriodosAnalizados">${count}</span> días)`;
+    }
+  } else {
+    const chartMode = (mode === 'mes' || mode === 'semana') ? mode : 'dia';
+    const grouped = aggregateByPeriod(rows, chartMode).reverse();
+    count = grouped.length;
+
+    State.chart.options.scales.x.stacked = true;
+    State.chart.options.scales.y.stacked = true;
+    State.chart.options.scales.x.ticks = { autoSkip: true, maxRotation: 0, minRotation: 0, font: { size: 11 } };
+
+    State.chart.data.labels = grouped.map((g) => g.periodo);
+    State.chart.data.datasets[0].data = grouped.map((g) => g.ALKA1);
+    State.chart.data.datasets[1].data = grouped.map((g) => g.ALKA2);
+    State.chart.data.datasets[2].data = grouped.map((g) => g.PALMAS);
+
+    if (count > 30) minWidthPx = count * 28;
+    const labelMap = { dia: 'Consolidado por Día', semana: 'Consolidado Semanal', mes: 'Consolidado Mensual' };
+    if (titleEl) {
+      titleEl.innerHTML = `&#128202; ${labelMap[chartMode]} (<span id="lblPeriodosAnalizados">${count}</span> períodos)`;
+    }
+  }
+
+  if (wrapperEl) {
+    wrapperEl.style.minWidth = minWidthPx > 0 ? `${minWidthPx}px` : '';
+  }
+
+  State.chart.resize();
   State.chart.update();
 }
 
@@ -2235,7 +2310,7 @@ function initEventListeners() {
   document.getElementById('selectAgrupar').addEventListener('change', renderConsolidado);
   document.getElementById('selectFechaMonitor').addEventListener('change', renderMonitorView);
   document.getElementById('btnToggleGrafica').addEventListener('click', () => {
-    document.querySelector('#boxGrafica .chart-wrapper').classList.toggle('hidden');
+    document.getElementById('chartScrollBox').classList.toggle('hidden');
   });
 
   // Selector de fuente del día actual (Auto / MQTT / Archivos SQLite)
