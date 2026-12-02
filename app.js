@@ -2170,10 +2170,120 @@ window.reimportPlantDate = (planta, fecha) => {
 // =============================================================================
 // CHART.JS (BARRAS APILADAS POR PLANTA)
 // =============================================================================
+const MAX_BARS_FOR_VALUE_LABELS = 15;
+
+function formatChartBarValue(val) {
+  const n = Number(val || 0);
+  if (n >= 999500) return `${(n / 1000000).toFixed(2)} M`;
+  if (n >= 100000) return `${Math.round(n / 1000)} k`;
+  if (n >= 1000) return `${(n / 1000).toFixed(1)} k`;
+  return `${Math.round(n)}`;
+}
+
+const barValueLabelsPlugin = {
+  id: 'barValueLabels',
+  afterDatasetsDraw(chart) {
+    const labels = chart.data?.labels;
+    const labelCount = Array.isArray(labels) ? labels.length : 0;
+    if (labelCount === 0 || labelCount > MAX_BARS_FOR_VALUE_LABELS) return;
+
+    const { ctx, chartArea } = chart;
+    if (!chartArea) return;
+
+    const isStacked = !!chart.options?.scales?.y?.stacked;
+    const datasets = chart.data?.datasets || [];
+    const fontFamily = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+
+    ctx.save();
+    ctx.textAlign = 'center';
+
+    if (!isStacked) {
+      for (let dsIdx = 0; dsIdx < datasets.length; dsIdx++) {
+        if (!chart.isDatasetVisible(dsIdx)) continue;
+        const meta = chart.getDatasetMeta(dsIdx);
+        if (!meta || meta.hidden) continue;
+
+        for (let i = 0; i < labelCount; i++) {
+          const raw = datasets[dsIdx].data?.[i];
+          const val = Number(raw || 0);
+          if (raw === null || raw === undefined || val <= 0) continue;
+
+          const bar = meta.data?.[i];
+          if (!bar || bar.skip) continue;
+          const barW = Math.abs(bar.width || 0);
+          if (barW < 26) continue;
+
+          ctx.font = `700 ${barW < 40 ? 9.5 : 10.5}px ${fontFamily}`;
+          ctx.fillStyle = '#0f172a';
+          ctx.textBaseline = 'bottom';
+          const textY = Math.max(chartArea.top + 12, bar.y - 4);
+          ctx.fillText(formatChartBarValue(val), bar.x, textY);
+        }
+      }
+      ctx.restore();
+      return;
+    }
+
+    for (let i = 0; i < labelCount; i++) {
+      let total = 0;
+      let topMostY = Infinity;
+      let centerX = null;
+      let refWidth = 0;
+      const segments = [];
+
+      for (let dsIdx = 0; dsIdx < datasets.length; dsIdx++) {
+        if (!chart.isDatasetVisible(dsIdx)) continue;
+        const meta = chart.getDatasetMeta(dsIdx);
+        if (!meta || meta.hidden) continue;
+
+        const raw = datasets[dsIdx].data?.[i];
+        const val = Number(raw || 0);
+        if (raw === null || raw === undefined || val <= 0) continue;
+
+        const bar = meta.data?.[i];
+        if (!bar || bar.skip) continue;
+
+        total += val;
+        if (bar.y < topMostY) topMostY = bar.y;
+        if (centerX === null) centerX = bar.x;
+        refWidth = Math.max(refWidth, Math.abs(bar.width || 0));
+
+        const segH = Math.abs((bar.base ?? bar.y) - bar.y);
+        segments.push({ dsIdx, val, bar, segH });
+      }
+
+      if (total <= 0 || centerX === null || !Number.isFinite(topMostY)) continue;
+
+      if (segments.length > 1) {
+        for (const seg of segments) {
+          const segW = Math.abs(seg.bar.width || 0);
+          if (seg.segH < 20 || segW < 38) continue;
+
+          const midY = (seg.bar.y + (seg.bar.base ?? seg.bar.y)) / 2;
+          ctx.font = `700 ${segW < 54 ? 9.5 : 10.5}px ${fontFamily}`;
+          // Texto oscuro sobre amarillo/naranja (ALKA 2) y blanco sobre azul/verde
+          ctx.fillStyle = seg.dsIdx === 1 ? '#0f172a' : '#ffffff';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(formatChartBarValue(seg.val), seg.bar.x, midY);
+        }
+      }
+
+      ctx.font = `800 ${refWidth < 44 ? 10 : 11}px ${fontFamily}`;
+      ctx.fillStyle = '#0f172a';
+      ctx.textBaseline = 'bottom';
+      const totalY = Math.max(chartArea.top + 12, topMostY - 5);
+      ctx.fillText(formatChartBarValue(total), centerX, totalY);
+    }
+
+    ctx.restore();
+  }
+};
+
 function initChart() {
   const ctx = document.getElementById('canvasChartConsolidado').getContext('2d');
   State.chart = new Chart(ctx, {
     type: 'bar',
+    plugins: [barValueLabelsPlugin],
     data: {
       labels: [],
       datasets: [
@@ -2303,6 +2413,8 @@ function updateStackedChart(rows, mode) {
   if (wrapperEl) {
     wrapperEl.style.minWidth = minWidthPx > 0 ? `${minWidthPx}px` : '';
   }
+
+  State.chart.options.scales.y.grace = (count > 0 && count <= MAX_BARS_FOR_VALUE_LABELS) ? '10%' : 0;
 
   State.chart.resize();
   State.chart.update();
