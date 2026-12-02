@@ -1734,7 +1734,7 @@ function populateMonitorDateSelector(todayStr) {
   select.value = uniqueDates.includes(prev) ? prev : uniqueDates[0];
 }
 
-function buildPlantSectionRender(plant, section, byNum, totalPlanta, recentCutoff, isToday = true) {
+function buildPlantSectionRender(plant, section, byNum, recentCutoff, isToday = true) {
   const cards = [];
   let sectionTotal = 0;
   let sectionDiff = 0;
@@ -1760,11 +1760,11 @@ function buildPlantSectionRender(plant, section, byNum, totalPlanta, recentCutof
       latestUpdatedAt = pickLatestIso(latestUpdatedAt, r.updatedAt);
     }
 
-    const pct = totalPlanta > 0 ? ((val / totalPlanta) * 100).toFixed(1) : '0.0';
     const recentTs = State.recentMqttChanges.get(`${plant.id}|${n}`) || 0;
     const isFlash = gSrc === 'MQTT' && recentTs > recentCutoff;
-    const timeStr = r?.updatedAt
-      ? new Date(r.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    const tsMs = r?.updatedAt ? new Date(r.updatedAt).getTime() : NaN;
+    const timeStr = Number.isFinite(tsMs) && tsMs > 0
+      ? new Date(tsMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       : '';
     const gFreshness = isToday ? getTimestampFreshnessMeta(r?.updatedAt || null, nowMs, true) : null;
     const miniLedHtml = gFreshness
@@ -1776,12 +1776,22 @@ function buildPlantSectionRender(plant, section, byNum, totalPlanta, recentCutof
       ? `<span class="galpon-code tag-mqtt">+${r.diffVsDrive.toLocaleString()}</span>`
       : '';
 
-    let footerTxt = `${pct}% de ${plant.name}`;
+    let srcLabel = 'Sin dato';
+    let metaCls = 'is-none-txt';
     if (gSrc === 'MQTT') {
-      footerTxt = `${pct}% · MQTT ${timeStr}`;
+      srcLabel = 'MQTT';
+      metaCls = 'is-mqtt-txt';
     } else if (gSrc === 'DRIVE') {
-      footerTxt = `${pct}% · Archivo${timeStr ? ' ' + timeStr : ''}`;
+      srcLabel = 'Archivo';
+      metaCls = 'is-drive-txt';
     }
+
+    const metaHtml = `
+      <div class="galpon-meta ${metaCls}">
+        ${timeStr ? `<span class="galpon-meta-time">${escapeHtml(timeStr)}</span>` : ''}
+        <span class="galpon-meta-src">${escapeHtml(srcLabel)}</span>
+      </div>
+    `;
 
     cards.push(`
       <div class="galpon-card p-${plant.id} ${val === 0 ? 'sin-dato' : ''} ${gSrc === 'MQTT' ? 'is-mqtt' : ''} ${isFlash ? 'mqtt-flash' : ''}">
@@ -1792,8 +1802,10 @@ function buildPlantSectionRender(plant, section, byNum, totalPlanta, recentCutof
           </span>
           ${badgeHtml}
         </div>
-        <div class="galpon-value">${val.toLocaleString()}</div>
-        <div class="galpon-share ${gSrc === 'MQTT' ? 'is-mqtt-txt' : ''}">${escapeHtml(footerTxt)}</div>
+        <div class="galpon-main-row">
+          <div class="galpon-value">${val.toLocaleString()}</div>
+          ${metaHtml}
+        </div>
       </div>
     `);
   }
@@ -1844,7 +1856,7 @@ function renderMonitorView() {
 
     const renderedSections = sections.map((sec) => ({
       sec,
-      rendered: buildPlantSectionRender(p, sec, byNum, totalP, recentCutoff, isToday)
+      rendered: buildPlantSectionRender(p, sec, byNum, recentCutoff, isToday)
     }));
     const diffP = renderedSections.reduce((s, item) => s + item.rendered.diff, 0);
 
