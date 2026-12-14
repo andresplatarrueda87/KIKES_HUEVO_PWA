@@ -269,7 +269,7 @@ body {
 .kpi-card .plant-led.led-green { background: #4ade80; box-shadow: 0 0 7px rgba(74, 222, 128, 0.95); }
 .kpi-card .plant-led.led-pending { animation: ledPendingHeroGreenYellow 1.25s ease-in-out infinite; }
 .kpi-plant-part { display: inline-flex; align-items: center; gap: 4px; }
-.plant-led.mini-led { width: 7.5px; height: 7.5px; border-width: 1px; border-color: rgba(15, 23, 42, 0.16); }
+.plant-led.mini-led { width: 6px; height: 6px; border-width: 1px; border-color: rgba(15, 23, 42, 0.16); }
 .prod-sub-right .plant-led, .plant-section-right .plant-led { width: 8.5px; height: 8.5px; border-color: rgba(15, 23, 42, 0.16); }
 
 @keyframes ledPendingGreenYellow {
@@ -343,8 +343,12 @@ body {
 .dot-ALKA2 { background: var(--alka2-color); }
 .dot-PALMAS { background: var(--palmas-color); }
 
-.galpones-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
-.galpon-card { border: 1px solid var(--border-color); border-left: 4px solid var(--kikes-green); border-radius: 8px; padding: 10px 12px; background: #fff; transition: box-shadow 0.2s; }
+.galpones-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 168px)); gap: 7px; }
+.galpon-card {
+  border: 1px solid var(--border-color); border-left: 4px solid var(--kikes-green); border-radius: 8px;
+  padding: 7px 7px; background: #fff; transition: box-shadow 0.2s;
+  display: flex; flex-direction: column; justify-content: space-between;
+}
 .galpon-card.p-ALKA1 { border-left-color: var(--alka1-color); }
 .galpon-card.p-ALKA2 { border-left-color: var(--alka2-color); }
 .galpon-card.p-PALMAS { border-left-color: var(--palmas-color); }
@@ -352,19 +356,36 @@ body {
 .galpon-card.is-mqtt { background: linear-gradient(180deg, #ffffff 0%, #f0fdf4 100%); }
 .galpon-card.mqtt-flash { box-shadow: 0 0 0 2px #22c55e, 0 4px 12px rgba(34, 197, 94, 0.25); }
 
-.galpon-card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 6px; }
-.galpon-name-wrap { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-.galpon-name { font-weight: 800; font-size: 13px; }
-.galpon-code { font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: #f1f5f9; color: #334155; font-variant-numeric: tabular-nums; }
+.galpon-card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; gap: 3px; }
+.galpon-name-wrap { display: flex; align-items: center; gap: 3px; min-width: 0; flex: 1 1 auto; }
+.galpon-name { font-weight: 800; font-size: 11px; line-height: 1.2; white-space: nowrap; }
+.galpon-code { font-size: 6.5px; font-weight: 800; padding: 1px 3.5px; border-radius: 999px; background: #f1f5f9; color: #334155; font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1.2; flex-shrink: 0; }
 .galpon-code.tag-mqtt { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
-.galpon-main-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.galpon-value { font-size: 21px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; min-width: 0; }
+.galpon-top-right { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; }
+.galpon-age {
+  font-size: 8.5px; font-weight: 800; padding: 1px 4px; border-radius: 999px;
+  font-variant-numeric: tabular-nums; white-space: nowrap; letter-spacing: 0; line-height: 1.2;
+}
+.galpon-age.is-exact { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+.galpon-age.is-near { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+.galpon-age.is-nd { background: #f1f5f9; color: #64748b; border: 1px solid #e2e8f0; }
+
+.age-val-pill {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700;
+  padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+}
+.age-val-pill.is-ok { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+.age-val-pill.is-warn { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+.age-val-pill.is-pending { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+.galpon-main-row { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+.galpon-value-wrap { display: inline-flex; align-items: center; flex-wrap: nowrap; gap: 3px; min-width: 0; }
+.galpon-value { font-size: 17px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; min-width: 0; }
 .galpon-meta {
   display: flex; flex-direction: column; align-items: flex-end; justify-content: center;
-  text-align: right; line-height: 1.1; gap: 1px; flex-shrink: 0; white-space: nowrap;
+  text-align: right; line-height: 1.05; gap: 1px; flex-shrink: 0; white-space: nowrap;
 }
-.galpon-meta-time { font-size: 10px; font-weight: 600; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-.galpon-meta-src { font-size: 9.5px; font-weight: 800; letter-spacing: 0.2px; color: var(--text-muted); }
+.galpon-meta-time { font-size: 9px; font-weight: 600; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.galpon-meta-src { font-size: 8.5px; font-weight: 800; letter-spacing: 0.2px; color: var(--text-muted); }
 .galpon-meta.is-mqtt-txt .galpon-meta-time { color: #15803d; }
 .galpon-meta.is-mqtt-txt .galpon-meta-src { color: #166534; }
 .galpon-meta.is-drive-txt .galpon-meta-time { color: #64748b; }
@@ -437,4 +458,5 @@ body {
   body { padding: 10px; }
   .kpi-ribbon { grid-template-columns: 1fr; }
   .export-divider { display: none; }
+  .galpones-grid { grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); }
 }

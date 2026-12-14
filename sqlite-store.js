@@ -117,6 +117,31 @@ const CaucaSQLite = (() => {
 
       CREATE INDEX IF NOT EXISTS idx_cauca_prod_fecha ON produccion_galpon(fecha, planta);
 
+      CREATE TABLE IF NOT EXISTS edad_galpon_dia (
+        planta TEXT NOT NULL,
+        fecha TEXT NOT NULL,
+        numero_galpon INTEGER NOT NULL,
+        edad_semanas TEXT NOT NULL DEFAULT 'ND',
+        edad_fecha_origen TEXT,
+        edad_estado TEXT NOT NULL DEFAULT 'ND',
+        lote_codigo TEXT,
+        fuente TEXT NOT NULL DEFAULT 'SHEET_EGIPTO',
+        actualizado_en TEXT NOT NULL,
+        PRIMARY KEY (planta, fecha, numero_galpon)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_cauca_edad_fecha ON edad_galpon_dia(fecha, planta);
+
+      CREATE TABLE IF NOT EXISTS edades_dias_validados (
+        fecha TEXT PRIMARY KEY,
+        validado INTEGER NOT NULL DEFAULT 0,
+        total_exactas INTEGER NOT NULL DEFAULT 0,
+        total_cercanas INTEGER NOT NULL DEFAULT 0,
+        total_nd INTEGER NOT NULL DEFAULT 0,
+        fuente TEXT NOT NULL,
+        actualizado_en TEXT NOT NULL
+      );
+
       CREATE VIEW IF NOT EXISTS vw_produccion_cauca AS
       SELECT
         s.id AS id_seccional,
@@ -415,6 +440,7 @@ const CaucaSQLite = (() => {
     const monthRow = queryAll(`SELECT COALESCE(SUM(total_produccion), 0) AS total FROM produccion_galpon WHERE fecha LIKE ?`, [monthPrefix])[0];
     const metaRow = queryAll(`SELECT COUNT(*) AS registros, COALESCE(SUM(cerrada), 0) AS cerrados, COUNT(DISTINCT fecha) AS diasUnicos FROM fechas_importadas`)[0];
     const catRow = queryAll(`SELECT COUNT(*) AS totalGalpones FROM galpones`)[0];
+    const edadRow = queryAll(`SELECT COUNT(*) AS diasEdadesValidadas FROM edades_dias_validados WHERE validado = 1`)[0];
 
     return {
       totalHoyCauca: Number(hoyRow?.total || 0),
@@ -424,8 +450,124 @@ const CaucaSQLite = (() => {
       totalRegistrosImportados: Number(metaRow?.registros || 0),
       registrosCerrados: Number(metaRow?.cerrados || 0),
       diasUnicos: Number(metaRow?.diasUnicos || 0),
-      totalGalponesCatalogo: Number(catRow?.totalGalpones || 38)
+      totalGalponesCatalogo: Number(catRow?.totalGalpones || 38),
+      diasEdadesValidadas: Number(edadRow?.diasEdadesValidadas || 0)
     };
+  }
+
+  async function saveDayAgesBatch(dayEntries) {
+    if (!db) return 0;
+    const list = Array.isArray(dayEntries) ? dayEntries : [];
+    if (list.length === 0) return 0;
+
+    const nowIso = new Date().toISOString();
+    db.run('BEGIN TRANSACTION');
+    try {
+      const insEdad = db.prepare(`
+        INSERT OR REPLACE INTO edad_galpon_dia
+        (planta, fecha, numero_galpon, edad_semanas, edad_fecha_origen, edad_estado, lote_codigo, fuente, actualizado_en)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      const insVal = db.prepare(`
+        INSERT OR REPLACE INTO edades_dias_validados
+        (fecha, validado, total_exactas, total_cercanas, total_nd, fuente, actualizado_en)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `);
+
+      try {
+        for (const entry of list) {
+          const { fecha, rows, fuente } = entry;
+          if (!fecha || !Array.isArray(rows) || rows.length === 0) continue;
+
+          let exactas = 0;
+          let cercanas = 0;
+          let nd = 0;
+          for (const r of rows) {
+            const edadTxt = (r.edadSemanas && String(r.edadSemanas).trim()) ? String(r.edadSemanas).trim() : 'ND';
+            const estado = r.estado || (edadTxt === 'ND' ? 'ND' : 'EXACTA');
+            if (r.planta !== 'PALMAS') {
+              if (estado === 'EXACTA') exactas++;
+              else if (estado === 'CERCANA') cercanas++;
+              else nd++;
+            }
+            insEdad.run([
+              r.planta,
+              fecha,
+              Number(r.numeroGalpon),
+              edadTxt,
+              r.fechaOrigen || '',
+              estado,
+              r.loteCodigo || '',
+              fuente || 'SHEET_EGIPTO',
+              nowIso
+            ]);
+          }
+
+          // Validado si los 30 galpones de ALKA1+ALKA2 (o todos los provistos para Egipto) tienen resolución
+          const egiptoCount = rows.filter((r) => r.planta === 'ALKA1' || r.planta === 'ALKA2').length;
+          const validado = entry.validado !== undefined ? (entry.validado ? 1 : 0) : (egiptoCount >= 30 ? 1 : 0);
+          insVal.run([fecha, validado, exactas, cercanas, nd, fuente || 'SHEET_EGIPTO', nowIso]);
+        }
+      } finally {
+        insEdad.free();
+        insVal.free();
+      }
+
+      db.run('COMMIT');
+    } catch (err) {
+      db.run('ROLLBACK');
+      throw err;
+    }
+
+    await persist();
+    return list.length;
+  }
+
+  function getDayAgesMap(fecha, planta = 'TODAS') {
+    const map = new Map();
+    if (!db || !fecha) return map;
+    const rows = (planta && planta !== 'TODAS')
+      ? queryAll(`SELECT * FROM edad_galpon_dia WHERE fecha = ? AND planta = ?`, [fecha, planta])
+      : queryAll(`SELECT * FROM edad_galpon_dia WHERE fecha = ?`, [fecha]);
+    for (const r of rows) {
+      map.set(`${r.planta}|${Number(r.numero_galpon)}`, r);
+    }
+    return map;
+  }
+
+  function getDayAgeValidation(fecha) {
+    if (!db || !fecha) return null;
+    const rows = queryAll(`SELECT * FROM edades_dias_validados WHERE fecha = ?`, [fecha]);
+    if (rows.length > 0) return rows[0];
+    const cntRow = queryAll(
+      `SELECT COUNT(*) AS cnt,
+              SUM(CASE WHEN edad_estado = 'EXACTA' THEN 1 ELSE 0 END) AS exactas,
+              SUM(CASE WHEN edad_estado = 'CERCANA' THEN 1 ELSE 0 END) AS cercanas,
+              SUM(CASE WHEN edad_semanas = 'ND' OR edad_estado IN ('VACIO','ND') THEN 1 ELSE 0 END) AS nd
+       FROM edad_galpon_dia
+       WHERE fecha = ? AND planta IN ('ALKA1','ALKA2')`,
+      [fecha]
+    )[0];
+    const cnt = Number(cntRow?.cnt || 0);
+    if (cnt === 0) return null;
+    return {
+      fecha,
+      validado: cnt >= 30 ? 1 : 0,
+      total_exactas: Number(cntRow?.exactas || 0),
+      total_cercanas: Number(cntRow?.cercanas || 0),
+      total_nd: Number(cntRow?.nd || 0),
+      fuente: 'SQLITE'
+    };
+  }
+
+  function getAllAgeValidationsMap() {
+    const map = new Map();
+    if (!db) return map;
+    const rows = queryAll(`SELECT * FROM edades_dias_validados`);
+    for (const r of rows) {
+      map.set(r.fecha, r);
+    }
+    return map;
   }
 
   function updatePlantFolderId(plantaId, folderId) {
@@ -467,6 +609,10 @@ const CaucaSQLite = (() => {
     getPlantTotalsForDate,
     getAvailableDateBounds,
     getSummaryStats,
+    saveDayAgesBatch,
+    getDayAgesMap,
+    getDayAgeValidation,
+    getAllAgeValidationsMap,
     updatePlantFolderId,
     exportDatabaseBytes,
     getDatabaseSizeKb,

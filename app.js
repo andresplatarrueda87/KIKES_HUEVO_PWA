@@ -50,6 +50,7 @@ const PLANTS = [
 ];
 
 const CAUCA_CONSOLIDATED_FOLDER_ID = '1OlZQIeF3ud7EE0SxLg9J2tNJigyKxhAs';
+const EGIPTO_AGES_SHEET_ID = '1MFOB0NtPVkNIaZytmyidxw8OWj1mb3H7ZHKs8_VxKX8';
 const REQUIRED_SCOPE_VERSION = 'v2_sheets';
 
 const MQTT_TOPIC_DEFS = [
@@ -143,7 +144,11 @@ const State = {
   mqttDataByKey: new Map(),
   recentMqttChanges: new Map(),
   lastMqttTopicLabel: null,
-  mqttState: 'offline'
+  mqttState: 'offline',
+
+  // Caché temporal de lecturas del libro Egipto (por galpón 1..30)
+  egiptoAgesCache: null,
+  isValidatingAges: false
 };
 
 let gisTokenClient = null;
@@ -372,15 +377,19 @@ function loadMqttCacheIntoMemory() {
       const slot = raw[def.key];
       if (slot && slot.fecha === todayStr && slot.valuesObj) {
         const valuesByNum = {};
+        const prevValuesByNum = {};
         let total = 0;
         for (let n = def.minGalpon; n <= def.maxGalpon; n++) {
           const val = Number(slot.valuesObj[n] || 0);
           valuesByNum[n] = val;
           total += val;
+          const prevVal = Number(slot.prevValuesObj?.[n] || 0);
+          if (prevVal > 0) prevValuesByNum[n] = prevVal;
         }
         State.mqttDataByKey.set(def.key, {
           fecha: todayStr,
           valuesByNum,
+          prevValuesByNum,
           updatedAtByNum: slot.updatedAtByNum || {},
           total,
           raw: slot.raw || '',
@@ -404,6 +413,7 @@ function persistMqttCache() {
       obj[key] = {
         fecha: slot.fecha,
         valuesObj: slot.valuesByNum,
+        prevValuesObj: slot.prevValuesByNum || {},
         updatedAtByNum: slot.updatedAtByNum || {},
         raw: slot.raw,
         receivedAt: slot.receivedAt,
@@ -573,23 +583,33 @@ function handleIncomingMqttMessage(topic, payloadStr, isRetained = false) {
     }
 
     const updatedAtByNum = {};
+    const prevValuesByNum = {};
     for (let i = 0; i < expectedCount; i++) {
       const galponNum = def.minGalpon + i;
       const val = valuesByNum[galponNum];
-      const prevVal = sameDayPrev?.valuesByNum?.[galponNum];
+      const hasPrevEntry = !!sameDayPrev && sameDayPrev.valuesByNum?.[galponNum] !== undefined;
+      const prevVal = hasPrevEntry ? Number(sameDayPrev.valuesByNum[galponNum] || 0) : null;
       if (!sameDayPrev || prevVal !== val) {
         updatedAtByNum[galponNum] = effectiveTs;
         if (sameDayPrev) {
           State.recentMqttChanges.set(`${def.plantId}|${galponNum}`, Date.now());
+          if (hasPrevEntry && prevVal > 0) {
+            prevValuesByNum[galponNum] = prevVal;
+          }
         }
       } else {
         updatedAtByNum[galponNum] = sameDayPrev.updatedAtByNum?.[galponNum] || sameDayPrev.receivedAt || effectiveTs;
+        const storedPrev = Number(sameDayPrev.prevValuesByNum?.[galponNum] || 0);
+        if (storedPrev > 0) {
+          prevValuesByNum[galponNum] = storedPrev;
+        }
       }
     }
 
     State.mqttDataByKey.set(def.key, {
       fecha: todayStr,
       valuesByNum,
+      prevValuesByNum,
       updatedAtByNum,
       total,
       raw,
@@ -938,7 +958,237 @@ function parseCaucaTabDays(plant, yearStr, mmStr, rows, todayStr) {
   return out;
 }
 
+function parseEgiptoSheetDate(raw) {
+  if (!raw) return null;
+  const s = String(raw).trim();
+  let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (m) {
+    const d = parseInt(m[1], 10);
+    const mo = parseInt(m[2], 10);
+    const y = parseInt(m[3], 10);
+    if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
+      return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+  }
+  m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) {
+    const y = parseInt(m[1], 10);
+    const mo = parseInt(m[2], 10);
+    const d = parseInt(m[3], 10);
+    if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) {
+      return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+  }
+  return null;
+}
+
+function isoDateDiffDays(isoA, isoB) {
+  const a = new Date(`${isoA}T12:00:00Z`).getTime();
+  const b = new Date(`${isoB}T12:00:00Z`).getTime();
+  return Math.round((a - b) / 86400000);
+}
+
+function parseEgiptoSingleTab(rows) {
+  const byDate = new Map();
+  if (!Array.isArray(rows) || rows.length < 2) {
+    return { byDate, datesAsc: [] };
+  }
+
+  const headers = (rows[0] || []).map((h) => String(h || '').trim().toUpperCase());
+  const idxDia = headers.indexOf('DIA') >= 0 ? headers.indexOf('DIA') : 2;
+  const idxEdad = headers.findIndex((h) => h.includes('EDAD') && h.includes('SEMANA'));
+  const semIdx = idxEdad >= 0 ? idxEdad : 3;
+  const idxLote = headers.indexOf('LOTE') >= 0 ? headers.indexOf('LOTE') : 5;
+  const idxCodLote = headers.indexOf('CODIGO LOTE') >= 0 ? headers.indexOf('CODIGO LOTE') : 6;
+
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i] || [];
+    const fecha = parseEgiptoSheetDate(row[idxDia]);
+    if (!fecha) continue;
+    const edadRaw = String(row[semIdx] ?? '').trim();
+    const lote = String(row[idxCodLote] ?? row[idxLote] ?? '').trim();
+    const hasEdad = edadRaw !== '' && !edadRaw.startsWith('#') && edadRaw.toUpperCase() !== 'ND';
+    const hasLote = String(row[idxLote] ?? '').trim() !== '' || lote !== '';
+    byDate.set(fecha, { fecha, edadRaw, lote, hasEdad, hasLote });
+  }
+
+  const datesAsc = Array.from(byDate.keys()).sort();
+  return { byDate, datesAsc };
+}
+
+function resolveEgiptoAgeForDate(parsedTab, targetFechaIso) {
+  if (!parsedTab || parsedTab.datesAsc.length === 0) {
+    return { edadSemanas: 'ND', fechaOrigen: '', estado: 'ND', loteCodigo: '' };
+  }
+
+  const exact = parsedTab.byDate.get(targetFechaIso);
+  if (exact) {
+    if (exact.hasEdad) {
+      return { edadSemanas: exact.edadRaw, fechaOrigen: targetFechaIso, estado: 'EXACTA', loteCodigo: exact.lote };
+    }
+    if (!exact.hasLote) {
+      return { edadSemanas: 'ND', fechaOrigen: targetFechaIso, estado: 'VACIO', loteCodigo: '' };
+    }
+  }
+
+  // Buscar fecha <= targetFechaIso más cercana
+  let lastBefore = null;
+  for (let i = parsedTab.datesAsc.length - 1; i >= 0; i--) {
+    const dt = parsedTab.datesAsc[i];
+    if (dt <= targetFechaIso) {
+      lastBefore = parsedTab.byDate.get(dt);
+      break;
+    }
+  }
+
+  if (lastBefore) {
+    if (lastBefore.hasEdad) {
+      return { edadSemanas: lastBefore.edadRaw, fechaOrigen: lastBefore.fecha, estado: 'CERCANA', loteCodigo: lastBefore.lote };
+    }
+    if (!lastBefore.hasLote) {
+      return { edadSemanas: 'ND', fechaOrigen: lastBefore.fecha, estado: 'VACIO', loteCodigo: '' };
+    }
+  }
+
+  // Respaldo: fecha más cercana con edad dentro de un rango razonable (<= 7 días)
+  let best = null;
+  let bestAbs = Infinity;
+  for (const dt of parsedTab.datesAsc) {
+    const rec = parsedTab.byDate.get(dt);
+    if (!rec?.hasEdad) continue;
+    const diff = Math.abs(isoDateDiffDays(dt, targetFechaIso));
+    if (diff <= 7 && diff < bestAbs) {
+      bestAbs = diff;
+      best = rec;
+    }
+  }
+  if (best) {
+    return { edadSemanas: best.edadRaw, fechaOrigen: best.fecha, estado: 'CERCANA', loteCodigo: best.lote };
+  }
+
+  return { edadSemanas: 'ND', fechaOrigen: '', estado: 'ND', loteCodigo: '' };
+}
+
+async function fetchEgiptoAgesWorkbook(forceRefresh = false) {
+  if (!forceRefresh && State.egiptoAgesCache) {
+    return State.egiptoAgesCache;
+  }
+  const ranges = [];
+  for (let n = 1; n <= 30; n++) {
+    ranges.push(`'G${n}'!A1:G1005`);
+  }
+  const qs = ranges.map((r) => `ranges=${encodeURIComponent(r)}`).join('&');
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(EGIPTO_AGES_SHEET_ID)}/values:batchGet?${qs}&valueRenderOption=FORMATTED_VALUE`;
+  const data = await googleApiFetchJson(url);
+  const valueRanges = data?.valueRanges || [];
+
+  const byGalpon = new Map();
+  for (let n = 1; n <= 30; n++) {
+    byGalpon.set(n, parseEgiptoSingleTab(valueRanges[n - 1]?.values || []));
+  }
+  State.egiptoAgesCache = byGalpon;
+  return byGalpon;
+}
+
+function buildAgeRowsForDateFromEgipto(byGalpon, fecha) {
+  const rows = [];
+  for (let n = 1; n <= 20; n++) {
+    const res = resolveEgiptoAgeForDate(byGalpon.get(n), fecha);
+    rows.push({ planta: 'ALKA1', numeroGalpon: n, ...res });
+  }
+  for (let n = 21; n <= 30; n++) {
+    const res = resolveEgiptoAgeForDate(byGalpon.get(n), fecha);
+    rows.push({ planta: 'ALKA2', numeroGalpon: n, ...res });
+  }
+  for (let n = 1; n <= 8; n++) {
+    rows.push({ planta: 'PALMAS', numeroGalpon: n, edadSemanas: 'ND', fechaOrigen: '', estado: 'ND', loteCodigo: '' });
+  }
+  return rows;
+}
+
+function parseCaucaAgesTab(yearStr, mmStr, rows, todayStr) {
+  const dayEntries = [];
+  if (!Array.isArray(rows) || rows.length < 2) return dayEntries;
+
+  const headers = rows[0] || [];
+  const dayCols = [];
+  for (let c = 2; c < headers.length; c++) {
+    const m = String(headers[c] || '').trim().match(/^(\d{2})\/\d{2}$/);
+    if (!m) continue;
+    const dayNum = parseInt(m[1], 10);
+    if (dayNum < 1 || dayNum > 31) continue;
+    const fecha = `${yearStr}-${mmStr}-${String(dayNum).padStart(2, '0')}`;
+    if (fecha >= todayStr) continue;
+    dayCols.push({ colIdx: c, fecha, mapByPlantGalpon: new Map() });
+  }
+  if (dayCols.length === 0) return dayEntries;
+
+  let currentPlant = null;
+  for (let r = 1; r < rows.length; r++) {
+    const row = rows[r] || [];
+    const col0 = String(row[0] || '').trim();
+    const code = String(row[1] || '').trim().toUpperCase();
+    const u0 = col0.toUpperCase();
+    if (!col0 && !code) continue;
+    if (u0.startsWith('SUBTOTAL') || code.startsWith('TOTAL')) continue;
+
+    if (u0 === 'ALKA 1' || code === '(1–20)' || code === '(1-20)') { currentPlant = 'ALKA1'; continue; }
+    if (u0 === 'ALKA 2' || code === '(21–30)' || code === '(21-30)') { currentPlant = 'ALKA2'; continue; }
+    if (u0 === 'ALKA PALMAS' || code === '(1–8)' || code === '(1-8)') { currentPlant = 'PALMAS'; continue; }
+
+    const gm = code.match(/^GALPON(\d+)$/) || col0.match(/(\d+)/);
+    if (!gm) continue;
+    const gNum = parseInt(gm[1], 10);
+
+    let planta = currentPlant;
+    if (!planta) {
+      if (gNum >= 1 && gNum <= 20) planta = 'ALKA1';
+      else if (gNum >= 21 && gNum <= 30) planta = 'ALKA2';
+    }
+    if (!planta) continue;
+
+    for (const dc of dayCols) {
+      const rawCell = String(row[dc.colIdx] ?? '').trim();
+      if (!rawCell) continue;
+      const isNd = planta === 'PALMAS' || rawCell.toUpperCase() === 'ND' || rawCell === '-';
+      dc.mapByPlantGalpon.set(`${planta}|${gNum}`, {
+        planta,
+        numeroGalpon: gNum,
+        edadSemanas: isNd ? 'ND' : rawCell,
+        fechaOrigen: isNd ? '' : dc.fecha,
+        estado: isNd ? 'ND' : 'EXACTA',
+        loteCodigo: ''
+      });
+    }
+  }
+
+  for (const dc of dayCols) {
+    if (dc.mapByPlantGalpon.size === 0) continue;
+    const egiptoRows = Array.from(dc.mapByPlantGalpon.values());
+    // Asegurar PALMAS en ND aunque la hoja no tenga filas llenas
+    for (let n = 1; n <= 8; n++) {
+      if (!dc.mapByPlantGalpon.has(`PALMAS|${n}`)) {
+        egiptoRows.push({ planta: 'PALMAS', numeroGalpon: n, edadSemanas: 'ND', fechaOrigen: '', estado: 'ND', loteCodigo: '' });
+      }
+    }
+    dayEntries.push({
+      fecha: dc.fecha,
+      rows: egiptoRows,
+      fuente: 'CONSOLIDADO_CAUCA'
+    });
+  }
+  return dayEntries;
+}
+
 async function fetchAndParseCaucaWorkbook(caucaItem, plantsList, todayStr) {
+  let hasAgesSheet = false;
+  try {
+    const meta = await googleApiFetchJson(
+      `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(caucaItem.sheet.id)}?fields=sheets(properties(title))`
+    );
+    hasAgesSheet = (meta?.sheets || []).some((s) => s?.properties?.title === 'Edad_Semanas');
+  } catch { }
+
   const ranges = plantsList.map((p) => `${p.sheetTabName}!A2:AZ200`);
   const qs = ranges.map((r) => `ranges=${encodeURIComponent(r)}`).join('&');
   const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(caucaItem.sheet.id)}/values:batchGet?${qs}&valueRenderOption=UNFORMATTED_VALUE`;
@@ -954,7 +1204,19 @@ async function fetchAndParseCaucaWorkbook(caucaItem, plantsList, todayStr) {
       parseCaucaTabDays(plant, caucaItem.year, caucaItem.mm, rows, todayStr)
     );
   }
-  return resultByPlant;
+
+  let ageEntries = [];
+  if (hasAgesSheet) {
+    try {
+      const ageUrl = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(caucaItem.sheet.id)}/values/${encodeURIComponent("'Edad_Semanas'!A2:AZ200")}?valueRenderOption=FORMATTED_VALUE`;
+      const ageData = await googleApiFetchJson(ageUrl);
+      ageEntries = parseCaucaAgesTab(caucaItem.year, caucaItem.mm, ageData?.values || [], todayStr);
+    } catch (errAge) {
+      console.warn(`Aviso leyendo Edad_Semanas de ${caucaItem.sheet.name}:`, errAge);
+    }
+  }
+
+  return { resultByPlant, ageEntries };
 }
 
 async function syncCaucaConsolidatedWorkbooks(plantsToSync, rootCsvMapByPlant, todayStr, forceAll, targetDate) {
@@ -983,9 +1245,16 @@ async function syncCaucaConsolidatedWorkbooks(plantsToSync, rootCsvMapByPlant, t
       continue;
     }
 
-    const parsedByPlant = await fetchAndParseCaucaWorkbook(wb, plantsToSync, todayStr);
+    const { resultByPlant: parsedByPlant, ageEntries } = await fetchAndParseCaucaWorkbook(wb, plantsToSync, todayStr);
     const wbModMs = parseIsoMs(wb.sheet.modifiedTime);
     const batchItems = [];
+
+    if (ageEntries && ageEntries.length > 0) {
+      const filteredAges = targetDate ? ageEntries.filter((a) => a.fecha === targetDate) : ageEntries;
+      if (filteredAges.length > 0) {
+        await CaucaSQLite.saveDayAgesBatch(filteredAges);
+      }
+    }
 
     for (const plant of plantsToSync) {
       const days = parsedByPlant.get(plant.id) || [];
@@ -1213,6 +1482,23 @@ async function syncCaucaFromDrive(forceAll = false, targetPlant = null, targetDa
       }
     }
 
+    // 4. Validar y completar edades en semanas (hoy + fechas importadas sin edad validada)
+    try {
+      const importedDates = CaucaSQLite.getAllImportedMeta('TODAS').map((m) => m.fecha);
+      const selectedMonDate = document.getElementById('selectFechaMonitor')?.value;
+      const datesToCheck = Array.from(new Set([
+        todayStr,
+        ...(selectedMonDate ? [selectedMonDate] : []),
+        ...importedDates
+      ])).filter(Boolean);
+      const targetCheck = targetDate ? [targetDate] : datesToCheck;
+      await validateAndSyncAgesForDates(targetCheck, { force: forceAll });
+    } catch (errAgeSync) {
+      if (errAgeSync.message === 'AUTH_EXPIRED' || errAgeSync.message === 'SCOPE_UPGRADE_REQUIRED') throw errAgeSync;
+      console.warn('Aviso validando edades de galpones:', errAgeSync);
+      errors.push(`Edades galpones: ${errAgeSync.message}`);
+    }
+
     const totalImported = consolidatedImported + totalCsvDownloaded;
     const totalSkipped = consolidatedSkipped + totalCsvSkipped;
 
@@ -1249,7 +1535,87 @@ async function syncCaucaFromDrive(forceAll = false, targetPlant = null, targetDa
       showToast('Error Drive: ' + err.message, 'error');
     }
   } finally {
+    State.egiptoAgesCache = null;
     State.isSyncing = false;
+  }
+}
+
+function shouldRefreshDayAges(fecha, todayStr, force = false) {
+  if (!fecha) return false;
+  const val = CaucaSQLite.getDayAgeValidation(fecha);
+  if (!val || Number(val.validado || 0) !== 1) return true;
+  if (fecha === todayStr && Number(val.total_exactas || 0) === 0) {
+    if (force) return true;
+    const lastMs = parseIsoMs(val.actualizado_en);
+    if (!lastMs || (Date.now() - lastMs) > 10 * 60 * 1000) {
+      return true;
+    }
+  }
+  return force && fecha === todayStr;
+}
+
+async function validateAndSyncAgesForDates(candidateDates, { force = false } = {}) {
+  if (!State.accessToken || Date.now() >= State.tokenExpiry) return { updated: 0, skipped: 0 };
+  const todayStr = getLocalDateStr();
+  const uniqueDates = Array.from(new Set((candidateDates || []).filter(Boolean)));
+  const pendingDates = uniqueDates.filter((f) => shouldRefreshDayAges(f, todayStr, force));
+  if (pendingDates.length === 0) {
+    return { updated: 0, skipped: uniqueDates.length };
+  }
+
+  updateSyncPill('syncing', 'Validando edad de galpones...');
+  const byGalpon = await fetchEgiptoAgesWorkbook(force);
+  const batch = pendingDates.map((fecha) => ({
+    fecha,
+    rows: buildAgeRowsForDateFromEgipto(byGalpon, fecha),
+    fuente: 'SHEET_EGIPTO',
+    validado: true
+  }));
+
+  await CaucaSQLite.saveDayAgesBatch(batch);
+  return { updated: batch.length, skipped: uniqueDates.length - batch.length };
+}
+
+async function validateSelectedMonitorDateAges(force = false) {
+  if (State.isValidatingAges) return;
+  const fecha = document.getElementById('selectFechaMonitor')?.value || getLocalDateStr();
+  if (!State.accessToken || Date.now() >= State.tokenExpiry) {
+    if (force) showLoginModal();
+    return;
+  }
+
+  State.isValidatingAges = true;
+  const btn = document.getElementById('btnValidarEdades');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await validateAndSyncAgesForDates([fecha], { force });
+    renderAllFromSqlite();
+    const val = CaucaSQLite.getDayAgeValidation(fecha);
+    if (force) {
+      if (res.updated > 0) {
+        showToast(
+          `Edades validadas para ${fecha}: ${val?.total_exactas || 0} exactas, ${val?.total_cercanas || 0} cercanas, ${val?.total_nd || 0} ND (+ Palmas ND).`,
+          'success'
+        );
+      } else {
+        showToast(`El día ${fecha} ya tenía edades validadas.`, 'info');
+      }
+    }
+  } catch (err) {
+    if (err.message === 'SCOPE_UPGRADE_REQUIRED') {
+      localStorage.removeItem(CONFIG.STORAGE_KEYS.SCOPE_VERSION);
+      logoutGoogle();
+      showToast('Inicia sesión de nuevo para autorizar lectura de Google Sheets.', 'info');
+    } else if (err.message === 'AUTH_EXPIRED') {
+      logoutGoogle();
+      showToast('Sesión expirada. Inicia sesión nuevamente.', 'error');
+    } else if (force) {
+      showToast(`Error validando edades: ${err.message}`, 'error');
+    }
+  } finally {
+    State.isValidatingAges = false;
+    if (btn) btn.disabled = false;
+    if (!State.isSyncing) updateSyncPill('ready', 'Listo');
   }
 }
 
@@ -1300,9 +1666,11 @@ function selectGalponReadingToday(sqliteRow, sqliteTime, mqttSlot, galponNum, mo
   const hasMqtt = !!mqttSlot;
   const mqttVal = hasMqtt ? Number(mqttSlot.valuesByNum[galponNum] || 0) : null;
   const mqttTime = hasMqtt ? (mqttSlot.updatedAtByNum?.[galponNum] || mqttSlot.receivedAt) : null;
+  const prevMqttVal = hasMqtt ? Number(mqttSlot.prevValuesByNum?.[galponNum] || 0) : 0;
 
   if (mode === 'mqtt') {
-    return { val: mqttVal ?? 0, source: hasMqtt ? 'MQTT' : 'NONE', updatedAt: mqttTime, diffVsDrive: 0 };
+    const mqttOnlyDiff = (hasMqtt && prevMqttVal > 0 && mqttVal > prevMqttVal) ? (mqttVal - prevMqttVal) : 0;
+    return { val: mqttVal ?? 0, source: hasMqtt ? 'MQTT' : 'NONE', updatedAt: mqttTime, diffVsDrive: mqttOnlyDiff };
   }
   if (mode === 'drive') {
     return { val: driveVal ?? 0, source: sqliteRow ? 'DRIVE' : 'NONE', updatedAt: sqliteTime, diffVsDrive: 0 };
@@ -1310,7 +1678,10 @@ function selectGalponReadingToday(sqliteRow, sqliteTime, mqttSlot, galponNum, mo
 
   // Modo AUTO: decide por cada galpón hoy
   if (!hasMqtt && !sqliteRow) return { val: 0, source: 'NONE', updatedAt: null, diffVsDrive: 0 };
-  if (hasMqtt && !sqliteRow) return { val: mqttVal, source: 'MQTT', updatedAt: mqttTime, diffVsDrive: 0 };
+  if (hasMqtt && !sqliteRow) {
+    const firstOrNextDiff = (prevMqttVal > 0 && mqttVal > prevMqttVal) ? (mqttVal - prevMqttVal) : 0;
+    return { val: mqttVal, source: 'MQTT', updatedAt: mqttTime, diffVsDrive: firstOrNextDiff };
+  }
   if (!hasMqtt && sqliteRow) return { val: driveVal, source: 'DRIVE', updatedAt: sqliteTime, diffVsDrive: 0 };
 
   if (mqttVal === 0 && driveVal > 0) {
@@ -1319,11 +1690,12 @@ function selectGalponReadingToday(sqliteRow, sqliteTime, mqttSlot, galponNum, mo
 
   const isLiveNewer = !mqttSlot.isRetained && mqttTime && sqliteTime && mqttTime >= sqliteTime;
   if (isLiveNewer || mqttVal >= driveVal) {
+    const prevRef = prevMqttVal > 0 ? prevMqttVal : (driveVal > 0 ? driveVal : 0);
     return {
       val: mqttVal,
       source: 'MQTT',
       updatedAt: mqttTime,
-      diffVsDrive: driveVal > 0 ? (mqttVal - driveVal) : 0
+      diffVsDrive: (prevRef > 0 && mqttVal > prevRef) ? (mqttVal - prevRef) : 0
     };
   }
 
@@ -1734,7 +2106,32 @@ function populateMonitorDateSelector(todayStr) {
   select.value = uniqueDates.includes(prev) ? prev : uniqueDates[0];
 }
 
-function buildPlantSectionRender(plant, section, byNum, recentCutoff, isToday = true) {
+function buildGalponAgeBadgeHtml(plantId, n, fecha, agesMap) {
+  if (plantId === 'PALMAS') {
+    return `<span class="galpon-age is-nd" title="ALKA PALMAS: sin datos de edad en semanas (ND)">ND</span>`;
+  }
+  const ageInfo = agesMap?.get(`${plantId}|${n}`) || null;
+  const rawAge = String(ageInfo?.edad_semanas || '').trim();
+  const estado = String(ageInfo?.edad_estado || '').trim();
+
+  if (!ageInfo || !rawAge || rawAge.toUpperCase() === 'ND' || estado === 'VACIO' || estado === 'ND') {
+    const extra = ageInfo?.edad_fecha_origen
+      ? `Sin datos de edad al ${fecha} (último chequeo ${ageInfo.edad_fecha_origen})`
+      : `Sin datos de edad para ${fecha} (ND)`;
+    return `<span class="galpon-age is-nd" title="${escapeHtml(extra)}">ND</span>`;
+  }
+
+  const loteHint = ageInfo.lote_codigo ? ` · Lote ${ageInfo.lote_codigo}` : '';
+  if (estado === 'CERCANA' && ageInfo.edad_fecha_origen && ageInfo.edad_fecha_origen !== fecha) {
+    const p = ageInfo.edad_fecha_origen.split('-');
+    const shortDt = p.length === 3 ? `${p[2]}/${p[1]}` : ageInfo.edad_fecha_origen;
+    return `<span class="galpon-age is-near" title="Edad semanas (fecha más cercana: ${escapeHtml(ageInfo.edad_fecha_origen)}${escapeHtml(loteHint)})">Sem ${escapeHtml(rawAge)}·${escapeHtml(shortDt)}</span>`;
+  }
+
+  return `<span class="galpon-age is-exact" title="Edad semanas al ${escapeHtml(fecha)}${escapeHtml(loteHint)}">Sem ${escapeHtml(rawAge)}</span>`;
+}
+
+function buildPlantSectionRender(plant, section, byNum, recentCutoff, isToday = true, fecha = '', agesMap = null) {
   const cards = [];
   let sectionTotal = 0;
   let sectionDiff = 0;
@@ -1771,6 +2168,7 @@ function buildPlantSectionRender(plant, section, byNum, recentCutoff, isToday = 
       ? `<span class="plant-led mini-led ${gFreshness.cls}" data-led-ts="${escapeHtml(gFreshness.tsIso || '')}" title="${escapeHtml(gFreshness.title)}"></span>`
       : '';
 
+    const ageBadgeHtml = buildGalponAgeBadgeHtml(plant.id, n, fecha, agesMap);
     const hasDiff = gSrc === 'MQTT' && r?.diffVsDrive > 0;
     const badgeHtml = hasDiff
       ? `<span class="galpon-code tag-mqtt">+${r.diffVsDrive.toLocaleString()}</span>`
@@ -1800,10 +2198,15 @@ function buildPlantSectionRender(plant, section, byNum, recentCutoff, isToday = 
             ${miniLedHtml}
             <span class="galpon-name">${escapeHtml(r?.nombre_galpon || `Galpón ${n}`)}</span>
           </span>
-          ${badgeHtml}
+          <div class="galpon-top-right">
+            ${ageBadgeHtml}
+          </div>
         </div>
         <div class="galpon-main-row">
-          <div class="galpon-value">${val.toLocaleString()}</div>
+          <div class="galpon-value-wrap">
+            <span class="galpon-value">${val.toLocaleString()}</span>
+            ${badgeHtml}
+          </div>
           ${metaHtml}
         </div>
       </div>
@@ -1818,12 +2221,47 @@ function buildPlantSectionRender(plant, section, byNum, recentCutoff, isToday = 
   return { cardsHtml: cards.join(''), total: sectionTotal, diff: sectionDiff, source: sectionSource, latestUpdatedAt };
 }
 
+function updateMonitorAgeValidationBanner(fecha, ageVal) {
+  const pill = document.getElementById('lblMonitorEdadValidacion');
+  if (!pill) return;
+  pill.classList.remove('is-ok', 'is-warn', 'is-pending');
+
+  if (!ageVal || Number(ageVal.validado || 0) !== 1) {
+    pill.classList.add('is-pending');
+    pill.textContent = `Edades: Sin validar (${fecha})`;
+    pill.title = 'Aún no se ha validado la edad de galpones para esta fecha.';
+    return;
+  }
+
+  const ex = Number(ageVal.total_exactas || 0);
+  const ce = Number(ageVal.total_cercanas || 0);
+  const nd = Number(ageVal.total_nd || 0);
+
+  if (ex > 0) {
+    pill.classList.add('is-ok');
+    pill.textContent = `✓ Edades ${fecha}: ${ex} exactas${ce > 0 ? ` · ${ce} cerc.` : ''} · ${nd} ND`;
+    pill.title = `Validado (${ageVal.fuente || 'SQLite'}). ALKA PALMAS muestra ND.`;
+  } else if (ce > 0) {
+    pill.classList.add('is-warn');
+    pill.textContent = `✓ Edades (cercana): ${ce} galp. · ${nd} ND`;
+    pill.title = `Fecha exacta ${fecha} aún no estaba en Registro Avícola; usando fecha más cercana (${ageVal.fuente || 'SQLite'}). ALKA PALMAS en ND.`;
+  } else {
+    pill.classList.add('is-warn');
+    pill.textContent = `✓ Día validado: ${nd} ND`;
+    pill.title = `Validado (${ageVal.fuente || 'SQLite'}). Sin edades activas para ${fecha}.`;
+  }
+}
+
 function renderMonitorView() {
   const todayStr = getLocalDateStr();
   const fecha = document.getElementById('selectFechaMonitor').value || todayStr;
   const isToday = fecha === todayStr;
   const modeLabel = isToday ? (State.hoySource === 'mqtt' ? 'Solo MQTT' : State.hoySource === 'drive' ? 'Solo SQLite/Drive' : 'Auto MQTT+SQLite') : 'Histórico SQLite';
   document.getElementById('lblMonitorFecha').textContent = `Mostrando fecha: ${fecha} · ${modeLabel}`;
+
+  const agesMap = CaucaSQLite.getDayAgesMap(fecha);
+  const ageVal = CaucaSQLite.getDayAgeValidation(fecha);
+  updateMonitorAgeValidationBanner(fecha, ageVal);
 
   const allDayRows = CaucaSQLite.getDayData(fecha, 'TODAS');
   const rawByPlant = { ALKA1: [], ALKA2: [], PALMAS: [] };
@@ -1856,7 +2294,7 @@ function renderMonitorView() {
 
     const renderedSections = sections.map((sec) => ({
       sec,
-      rendered: buildPlantSectionRender(p, sec, byNum, recentCutoff, isToday)
+      rendered: buildPlantSectionRender(p, sec, byNum, recentCutoff, isToday, fecha, agesMap)
     }));
     const diffP = renderedSections.reduce((s, item) => s + item.rendered.diff, 0);
 
@@ -2132,8 +2570,10 @@ function renderDetallePorGalpon() {
 
 function renderSqliteControlTab(sizeKb, stats) {
   const metas = CaucaSQLite.getAllImportedMeta(State.selectedPlant);
+  const ageValsMap = CaucaSQLite.getAllAgeValidationsMap();
   document.getElementById('sqliteSummaryGrid').innerHTML = `
     <div class="sqlite-stat"><span>Días únicos Cauca</span><strong>${stats.diasUnicos}</strong></div>
+    <div class="sqlite-stat"><span>Días con Edades validadas</span><strong>${stats.diasEdadesValidadas || 0}</strong></div>
     <div class="sqlite-stat"><span>Registros Planta-Día</span><strong>${stats.totalRegistrosImportados}</strong></div>
     <div class="sqlite-stat"><span>Cerrados (omitidos en sync)</span><strong>${stats.registrosCerrados}</strong></div>
     <div class="sqlite-stat"><span>Tamaño DB SQLite</span><strong>${sizeKb} KB</strong></div>
@@ -2141,12 +2581,19 @@ function renderSqliteControlTab(sizeKb, stats) {
 
   const tbody = document.getElementById('tbodySqliteFechas');
   tbody.innerHTML = metas.length === 0
-    ? `<tr><td colspan="8" style="text-align:center;padding:20px;color:#64748b;">Sin registros en SQLite.</td></tr>`
+    ? `<tr><td colspan="9" style="text-align:center;padding:20px;color:#64748b;">Sin registros en SQLite.</td></tr>`
     : metas.map((m) => {
       const isCons = m.source_type === 'CONSOLIDADO_CAUCA' || /^CAUCA_|^CONSOLIDADO_CAUCA_/i.test(m.file_name || '');
       const srcTag = isCons
         ? '<span class="badge badge-consolidado">Consolidado</span>'
         : '<span class="badge badge-csv">CSV</span>';
+      const v = ageValsMap.get(m.fecha);
+      let edadCellHtml = '<span class="badge badge-live">Pendiente</span>';
+      if (m.planta === 'PALMAS') {
+        edadCellHtml = '<span class="badge badge-csv" title="ALKA PALMAS sin fuente de edad">ND</span>';
+      } else if (v && Number(v.validado || 0) === 1) {
+        edadCellHtml = `<span class="badge badge-ok" title="Fuente: ${escapeHtml(v.fuente || 'SQLite')}">✓ ${v.total_exactas || 0}E / ${v.total_cercanas || 0}C / ${v.total_nd || 0} ND</span>`;
+      }
       return `
       <tr>
         <td><span class="badge badge-${m.planta}">${m.planta}</span></td>
@@ -2155,6 +2602,7 @@ function renderSqliteControlTab(sizeKb, stats) {
         <td>${m.cerrada === 1
           ? '<span class="badge badge-ok">Cerrada (En Caché)</span>'
           : '<span class="badge badge-live">En curso (Actualizable)</span>'}</td>
+        <td>${edadCellHtml}</td>
         <td class="text-right"><strong>${Number(m.total_planta || 0).toLocaleString()}</strong></td>
         <td>${m.modified_time ? new Date(m.modified_time).toLocaleString() : '--'}</td>
         <td>${new Date(m.fecha_importacion).toLocaleString()}</td>
@@ -2829,7 +3277,15 @@ function initEventListeners() {
   document.getElementById('btnAplicarFiltro').addEventListener('click', renderAllFromSqlite);
   document.getElementById('filtroGalpon').addEventListener('change', renderAllFromSqlite);
   document.getElementById('selectAgrupar').addEventListener('change', renderConsolidado);
-  document.getElementById('selectFechaMonitor').addEventListener('change', renderMonitorView);
+  document.getElementById('selectFechaMonitor').addEventListener('change', () => {
+    renderMonitorView();
+    const f = document.getElementById('selectFechaMonitor').value;
+    const v = CaucaSQLite.getDayAgeValidation(f);
+    if ((!v || Number(v.validado || 0) !== 1) && State.accessToken && Date.now() < State.tokenExpiry) {
+      validateSelectedMonitorDateAges(false);
+    }
+  });
+  document.getElementById('btnValidarEdades')?.addEventListener('click', () => validateSelectedMonitorDateAges(true));
   document.getElementById('btnToggleGrafica').addEventListener('click', () => {
     document.getElementById('chartScrollBox').classList.toggle('hidden');
   });

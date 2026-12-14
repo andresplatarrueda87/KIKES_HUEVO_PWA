@@ -21,7 +21,7 @@
   <script src="lib/xlsx.full.min.js"></script>
   <script src="lib/mqtt.min.js"></script>
 
-  <link rel="stylesheet" href="style.css?v=13">
+  <link rel="stylesheet" href="style.css?v=25">
 </head>
 <body>
 
@@ -221,6 +221,8 @@
             <span class="panel-sub" id="lblMonitorFecha">Mostrando fecha: --</span>
           </div>
           <div class="panel-controls">
+            <span class="age-val-pill is-pending" id="lblMonitorEdadValidacion" title="Estado de validación de edad en semanas por galpón para la fecha seleccionada">Edades: Sin validar</span>
+            <button type="button" class="btn-filter btn-sm" id="btnValidarEdades" title="Verificar y actualizar Edad Semanas desde Consolidado o Registro Avícola">&#128197; Validar Edades</button>
             <label for="selectFechaMonitor">Ver fecha:</label>
             <select id="selectFechaMonitor" class="inline-select"></select>
           </div>
@@ -319,6 +321,7 @@
                 <th>Fecha</th>
                 <th>Archivo Drive</th>
                 <th>Estado Importación</th>
+                <th>Edades</th>
                 <th class="text-right">Total Planta</th>
                 <th>Modificado en Drive</th>
                 <th>Importado en SQLite</th>
@@ -444,7 +447,7 @@
 
   <div id="toastContainer" class="toast-container"></div>
 
-  <script src="sqlite-store.js?v=6"></script>
-  <script src="app.js?v=22"></script>
+  <script src="sqlite-store.js?v=7"></script>
+  <script src="app.js?v=26"></script>
 </body>
 </html>
