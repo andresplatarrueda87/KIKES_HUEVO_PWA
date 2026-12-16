@@ -1,12 +1,12 @@
 /**
- * KIKES HUEVO PWA - Seccional Cauca (ALKA 1 + ALKA 2 + ALKA PALMAS)
+ * KIKES HUEVO PWA - Seccional Cauca (FANCOM 1 + FANCOM 2 + HOTRACO PALMAS)
  * Lee las 3 carpetas de Google Drive y almacena en SQLite (sql.js) optimizando por planta+fecha.
  */
 
 const PLANTS = [
   {
     id: 'ALKA1',
-    name: 'ALKA 1',
+    name: 'FANCOM 1',
     sheetTabName: 'ALKA_1',
     subtitle: 'Producción 1 (PX1) y Producción 2 (PX2)',
     rangeLabel: 'Galpones 1–20',
@@ -21,7 +21,7 @@ const PLANTS = [
   },
   {
     id: 'ALKA2',
-    name: 'ALKA 2',
+    name: 'FANCOM 2',
     sheetTabName: 'ALKA_2',
     subtitle: 'Producción 3 · PX3',
     rangeLabel: 'Galpones 21–30',
@@ -35,16 +35,16 @@ const PLANTS = [
   },
   {
     id: 'PALMAS',
-    name: 'ALKA PALMAS',
+    name: 'HOTRACO PALMAS',
     sheetTabName: 'ALKA_PALMAS',
-    subtitle: 'Producción Palmas · PXPALMAS',
+    subtitle: 'Producción Hotraco Palmas · PXPALMAS',
     rangeLabel: 'Galpones 1–8',
     minGalpon: 1,
     maxGalpon: 8,
     color: '#2e9e22',
     defaultFolderId: '14SYZeYfgcxoP-YxBFxTzGXkHW_Fhu1da',
     sections: [
-      { key: 'PXPALMAS', title: 'Producción Palmas', rangeLabel: '1–8', minGalpon: 1, maxGalpon: 8 }
+      { key: 'PXPALMAS', title: 'Producción Hotraco Palmas', rangeLabel: '1–8', minGalpon: 1, maxGalpon: 8 }
     ]
   }
 ];
@@ -54,10 +54,10 @@ const EGIPTO_AGES_SHEET_ID = '1MFOB0NtPVkNIaZytmyidxw8OWj1mb3H7ZHKs8_VxKX8';
 const REQUIRED_SCOPE_VERSION = 'v2_sheets';
 
 const MQTT_TOPIC_DEFS = [
-  { key: 'PX1', label: 'ALKA 1 · PX1 (1–10)', plantId: 'ALKA1', minGalpon: 1, maxGalpon: 10, defaultTopic: '@/KIKES/ALKA1/PX1/CONTEO' },
-  { key: 'PX2', label: 'ALKA 1 · PX2 (11–20)', plantId: 'ALKA1', minGalpon: 11, maxGalpon: 20, defaultTopic: '@/KIKES/ALKA1/PX2/CONTEO' },
-  { key: 'PX3', label: 'ALKA 2 · PX3 (21–30)', plantId: 'ALKA2', minGalpon: 21, maxGalpon: 30, defaultTopic: '@/KIKES/ALKA2/PX3/CONTEO' },
-  { key: 'PXPALMAS', label: 'ALKA PALMAS (1–8)', plantId: 'PALMAS', minGalpon: 1, maxGalpon: 8, defaultTopic: '@/KIKES/ALKAPALMAS/PXPALMAS/CONTEO' }
+  { key: 'PX1', label: 'FANCOM 1 · PX1 (1–10)', plantId: 'ALKA1', minGalpon: 1, maxGalpon: 10, defaultTopic: '@/KIKES/ALKA1/PX1/CONTEO' },
+  { key: 'PX2', label: 'FANCOM 1 · PX2 (11–20)', plantId: 'ALKA1', minGalpon: 11, maxGalpon: 20, defaultTopic: '@/KIKES/ALKA1/PX2/CONTEO' },
+  { key: 'PX3', label: 'FANCOM 2 · PX3 (21–30)', plantId: 'ALKA2', minGalpon: 21, maxGalpon: 30, defaultTopic: '@/KIKES/ALKA2/PX3/CONTEO' },
+  { key: 'PXPALMAS', label: 'HOTRACO PALMAS (1–8)', plantId: 'PALMAS', minGalpon: 1, maxGalpon: 8, defaultTopic: '@/KIKES/ALKAPALMAS/PXPALMAS/CONTEO' }
 ];
 
 const DEFAULT_MQTT_BROKER = 'wss://broker.emqx.io:8084/mqtt';
@@ -231,6 +231,10 @@ function cleanFolderId(raw) {
 
 function getPlantConfig(plantaId) {
   return PLANTS.find((p) => p.id === plantaId) || PLANTS[0];
+}
+
+function getPlantDisplayName(plantaId) {
+  return PLANTS.find((p) => p.id === plantaId)?.name || String(plantaId || '');
 }
 
 // =============================================================================
@@ -1594,7 +1598,7 @@ async function validateSelectedMonitorDateAges(force = false) {
     if (force) {
       if (res.updated > 0) {
         showToast(
-          `Edades validadas para ${fecha}: ${val?.total_exactas || 0} exactas, ${val?.total_cercanas || 0} cercanas, ${val?.total_nd || 0} ND (+ Palmas ND).`,
+          `Edades validadas para ${fecha}: ${val?.total_exactas || 0} exactas, ${val?.total_cercanas || 0} cercanas, ${val?.total_nd || 0} ND (+ Hotraco Palmas ND).`,
           'success'
         );
       } else {
@@ -2108,7 +2112,7 @@ function populateMonitorDateSelector(todayStr) {
 
 function buildGalponAgeBadgeHtml(plantId, n, fecha, agesMap) {
   if (plantId === 'PALMAS') {
-    return `<span class="galpon-age is-nd" title="ALKA PALMAS: sin datos de edad en semanas (ND)">ND</span>`;
+    return `<span class="galpon-age is-nd" title="HOTRACO PALMAS: sin datos de edad en semanas (ND)">ND</span>`;
   }
   const ageInfo = agesMap?.get(`${plantId}|${n}`) || null;
   const rawAge = String(ageInfo?.edad_semanas || '').trim();
@@ -2240,11 +2244,11 @@ function updateMonitorAgeValidationBanner(fecha, ageVal) {
   if (ex > 0) {
     pill.classList.add('is-ok');
     pill.textContent = `✓ Edades ${fecha}: ${ex} exactas${ce > 0 ? ` · ${ce} cerc.` : ''} · ${nd} ND`;
-    pill.title = `Validado (${ageVal.fuente || 'SQLite'}). ALKA PALMAS muestra ND.`;
+    pill.title = `Validado (${ageVal.fuente || 'SQLite'}). HOTRACO PALMAS muestra ND.`;
   } else if (ce > 0) {
     pill.classList.add('is-warn');
     pill.textContent = `✓ Edades (cercana): ${ce} galp. · ${nd} ND`;
-    pill.title = `Fecha exacta ${fecha} aún no estaba en Registro Avícola; usando fecha más cercana (${ageVal.fuente || 'SQLite'}). ALKA PALMAS en ND.`;
+    pill.title = `Fecha exacta ${fecha} aún no estaba en Registro Avícola; usando fecha más cercana (${ageVal.fuente || 'SQLite'}). HOTRACO PALMAS en ND.`;
   } else {
     pill.classList.add('is-warn');
     pill.textContent = `✓ Día validado: ${nd} ND`;
@@ -2406,7 +2410,7 @@ function renderConsolidado() {
           return `
             <tr>
               <td><strong>${r.fecha}</strong></td>
-              <td><span class="badge badge-${r.planta}">${r.planta}</span></td>
+              <td><span class="badge badge-${r.planta}">${escapeHtml(getPlantDisplayName(r.planta))}</span></td>
               <td>${escapeHtml(r.nombre_galpon)}</td>
               <td>${escapeHtml(r.codigo_galpon)}</td>
               <td class="text-right"><strong>${Number(r.total_produccion).toLocaleString()}</strong></td>
@@ -2437,7 +2441,7 @@ function renderConsolidado() {
           return `
             <tr>
               <td><strong>${x.fecha}</strong></td>
-              <td><span class="badge badge-${x.planta}">${x.planta}</span></td>
+              <td><span class="badge badge-${x.planta}">${escapeHtml(getPlantDisplayName(x.planta))}</span></td>
               <td class="text-right">${x.galpones}</td>
               <td class="text-right"><strong>${x.total.toLocaleString()}</strong></td>
             </tr>`;
@@ -2448,9 +2452,9 @@ function renderConsolidado() {
     thead.innerHTML = `
       <tr>
         <th>Período</th>
-        <th class="text-right">ALKA 1</th>
-        <th class="text-right">ALKA 2</th>
-        <th class="text-right">ALKA PALMAS</th>
+        <th class="text-right">FANCOM 1</th>
+        <th class="text-right">FANCOM 2</th>
+        <th class="text-right">HOTRACO PALMAS</th>
         <th class="text-right">Total Cauca</th>
       </tr>`;
 
@@ -2556,7 +2560,7 @@ function renderDetallePorGalpon() {
       const pct = grandTotal > 0 ? ((g.total / grandTotal) * 100).toFixed(1) : '0.0';
       return `
         <tr>
-          <td><span class="badge badge-${g.planta}">${g.planta}</span></td>
+          <td><span class="badge badge-${g.planta}">${escapeHtml(getPlantDisplayName(g.planta))}</span></td>
           <td><strong>${escapeHtml(g.nombre)}</strong></td>
           <td>${escapeHtml(g.codigo)}</td>
           <td class="text-right"><strong>${g.total.toLocaleString()}</strong></td>
@@ -2590,13 +2594,13 @@ function renderSqliteControlTab(sizeKb, stats) {
       const v = ageValsMap.get(m.fecha);
       let edadCellHtml = '<span class="badge badge-live">Pendiente</span>';
       if (m.planta === 'PALMAS') {
-        edadCellHtml = '<span class="badge badge-csv" title="ALKA PALMAS sin fuente de edad">ND</span>';
+        edadCellHtml = '<span class="badge badge-csv" title="HOTRACO PALMAS sin fuente de edad">ND</span>';
       } else if (v && Number(v.validado || 0) === 1) {
         edadCellHtml = `<span class="badge badge-ok" title="Fuente: ${escapeHtml(v.fuente || 'SQLite')}">✓ ${v.total_exactas || 0}E / ${v.total_cercanas || 0}C / ${v.total_nd || 0} ND</span>`;
       }
       return `
       <tr>
-        <td><span class="badge badge-${m.planta}">${m.planta}</span></td>
+        <td><span class="badge badge-${m.planta}">${escapeHtml(getPlantDisplayName(m.planta))}</span></td>
         <td><strong>${m.fecha}</strong></td>
         <td>${escapeHtml(m.file_name)} ${srcTag}</td>
         <td>${m.cerrada === 1
@@ -2618,7 +2622,7 @@ window.reimportPlantDate = (planta, fecha) => {
 // =============================================================================
 // CHART.JS (BARRAS APILADAS POR PLANTA)
 // =============================================================================
-const MAX_BARS_FOR_VALUE_LABELS = 15;
+const MAX_BARS_FOR_VALUE_LABELS = 31;
 
 function formatChartBarValue(val) {
   const n = Number(val || 0);
@@ -2659,9 +2663,9 @@ const barValueLabelsPlugin = {
           const bar = meta.data?.[i];
           if (!bar || bar.skip) continue;
           const barW = Math.abs(bar.width || 0);
-          if (barW < 26) continue;
+          if (barW < 18) continue;
 
-          ctx.font = `700 ${barW < 40 ? 9.5 : 10.5}px ${fontFamily}`;
+          ctx.font = `700 ${barW < 28 ? 8.5 : (barW < 40 ? 9.5 : 10.5)}px ${fontFamily}`;
           ctx.fillStyle = '#0f172a';
           ctx.textBaseline = 'bottom';
           const textY = Math.max(chartArea.top + 12, bar.y - 4);
@@ -2705,18 +2709,18 @@ const barValueLabelsPlugin = {
       if (segments.length > 1) {
         for (const seg of segments) {
           const segW = Math.abs(seg.bar.width || 0);
-          if (seg.segH < 20 || segW < 38) continue;
+          if (seg.segH < 20 || segW < 34) continue;
 
           const midY = (seg.bar.y + (seg.bar.base ?? seg.bar.y)) / 2;
           ctx.font = `700 ${segW < 54 ? 9.5 : 10.5}px ${fontFamily}`;
-          // Texto oscuro sobre amarillo/naranja (ALKA 2) y blanco sobre azul/verde
+          // Texto oscuro sobre amarillo/naranja (FANCOM 2) y blanco sobre azul/verde
           ctx.fillStyle = seg.dsIdx === 1 ? '#0f172a' : '#ffffff';
           ctx.textBaseline = 'middle';
           ctx.fillText(formatChartBarValue(seg.val), seg.bar.x, midY);
         }
       }
 
-      ctx.font = `800 ${refWidth < 44 ? 10 : 11}px ${fontFamily}`;
+      ctx.font = `800 ${refWidth < 26 ? 8.5 : (refWidth < 36 ? 9.5 : (refWidth < 44 ? 10 : 11))}px ${fontFamily}`;
       ctx.fillStyle = '#0f172a';
       ctx.textBaseline = 'bottom';
       const totalY = Math.max(chartArea.top + 12, topMostY - 5);
@@ -2735,9 +2739,9 @@ function initChart() {
     data: {
       labels: [],
       datasets: [
-        { label: 'ALKA 1', data: [], backgroundColor: '#2563eb', borderRadius: 3 },
-        { label: 'ALKA 2', data: [], backgroundColor: '#f59e0b', borderRadius: 3 },
-        { label: 'ALKA PALMAS', data: [], backgroundColor: '#2e9e22', borderRadius: 3 }
+        { label: 'FANCOM 1', data: [], backgroundColor: '#2563eb', borderRadius: 3 },
+        { label: 'FANCOM 2', data: [], backgroundColor: '#f59e0b', borderRadius: 3 },
+        { label: 'HOTRACO PALMAS', data: [], backgroundColor: '#2e9e22', borderRadius: 3 }
       ]
     },
     options: {
@@ -2788,7 +2792,7 @@ function updateStackedChart(rows, mode) {
   const titleEl = document.getElementById('lblChartTitle');
   const wrapperEl = document.querySelector('#chartScrollBox .chart-wrapper');
   const plantOrder = { ALKA1: 1, ALKA2: 2, PALMAS: 3 };
-  const plantShort = { ALKA1: 'A1', ALKA2: 'A2', PALMAS: 'PL' };
+  const plantShort = { ALKA1: 'F1', ALKA2: 'F2', PALMAS: 'HP' };
 
   const visibleIds = new Set(
     (State.selectedPlant === 'TODAS' ? PLANTS : PLANTS.filter((p) => p.id === State.selectedPlant)).map((p) => p.id)
@@ -2815,7 +2819,11 @@ function updateStackedChart(rows, mode) {
     State.chart.data.datasets[1].data = sorted.map((r) => (r.planta === 'ALKA2' ? Number(r.total_produccion || 0) : null));
     State.chart.data.datasets[2].data = sorted.map((r) => (r.planta === 'PALMAS' ? Number(r.total_produccion || 0) : null));
 
-    if (count > 35) minWidthPx = count * 20;
+    if (count > 15 && count <= MAX_BARS_FOR_VALUE_LABELS) {
+      minWidthPx = count * 36;
+    } else if (count > 35) {
+      minWidthPx = count * 20;
+    }
     if (titleEl) {
       titleEl.innerHTML = `&#128202; Día, Planta y Galpón (<span id="lblPeriodosAnalizados">${count}</span> barras)`;
     }
@@ -2833,7 +2841,11 @@ function updateStackedChart(rows, mode) {
     State.chart.data.datasets[2].data = grouped.map((g) => g.PALMAS);
 
     const barsPerDay = Math.max(1, visibleIds.size);
-    if (count * barsPerDay > 24) minWidthPx = count * barsPerDay * 22;
+    if (count <= MAX_BARS_FOR_VALUE_LABELS && count * barsPerDay > 15) {
+      minWidthPx = count * barsPerDay * (barsPerDay > 1 ? 30 : 42);
+    } else if (count * barsPerDay > 24) {
+      minWidthPx = count * barsPerDay * 22;
+    }
     if (titleEl) {
       titleEl.innerHTML = `&#128202; Comparativo Día y Planta (<span id="lblPeriodosAnalizados">${count}</span> días)`;
     }
@@ -2851,7 +2863,11 @@ function updateStackedChart(rows, mode) {
     State.chart.data.datasets[1].data = grouped.map((g) => g.ALKA2);
     State.chart.data.datasets[2].data = grouped.map((g) => g.PALMAS);
 
-    if (count > 30) minWidthPx = count * 28;
+    if (count > 15 && count <= MAX_BARS_FOR_VALUE_LABELS) {
+      minWidthPx = count * 42;
+    } else if (count > MAX_BARS_FOR_VALUE_LABELS) {
+      minWidthPx = count * 28;
+    }
     const labelMap = { dia: 'Consolidado por Día', semana: 'Consolidado Semanal', mes: 'Consolidado Mensual' };
     if (titleEl) {
       titleEl.innerHTML = `&#128202; ${labelMap[chartMode]} (<span id="lblPeriodosAnalizados">${count}</span> períodos)`;
@@ -3038,7 +3054,7 @@ function buildPorPlantaSheets(rows) {
     const allDays = new Set(rows.filter((r) => Number(r.total_produccion || 0) > 0).map((r) => r.fecha)).size;
     resumenPlanta.push({
       Planta: 'TOTAL SECCIONAL CAUCA',
-      Galpones_Rango: '1–30 + Palmas',
+      Galpones_Rango: '1–30 + Hotraco Palmas',
       Dias_Con_Dato: allDays,
       Galpones_Activos: visiblePlants.reduce((s, p) => s + (galponesActivosByPlant.get(p.id)?.size || 0), 0),
       Total_Produccion: grandTotal,

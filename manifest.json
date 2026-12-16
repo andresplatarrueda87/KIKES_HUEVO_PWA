@@ -1,7 +1,7 @@
 {
   "name": "KIKES HUEVO CAUCA | Drive + SQLite",
   "short_name": "Kikes Cauca",
-  "description": "Consolidado de Producción Huevos Seccional Cauca (ALKA 1, ALKA 2, ALKA PALMAS)",
+  "description": "Consolidado de Producción Huevos Seccional Cauca (FANCOM 1, FANCOM 2, HOTRACO PALMAS)",
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#f4f6f9",

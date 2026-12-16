@@ -21,7 +21,7 @@
   <script src="lib/xlsx.full.min.js"></script>
   <script src="lib/mqtt.min.js"></script>
 
-  <link rel="stylesheet" href="style.css?v=25">
+  <link rel="stylesheet" href="style.css?v=26">
 </head>
 <body>
 
@@ -31,7 +31,7 @@
       <img src="Kikes_image_1.png" alt="KIKES" class="brand-logo">
       <div class="header-titles">
         <h1>Producción Huevos <span class="brand-tag">SECCIONAL CAUCA</span></h1>
-        <p>Consolidado Google Drive + SQLite: ALKA 1 (1–20), ALKA 2 (21–30) y ALKA PALMAS (1–8)</p>
+        <p>Consolidado Google Drive + SQLite: FANCOM 1 (1–20), FANCOM 2 (21–30) y HOTRACO PALMAS (1–8)</p>
       </div>
     </div>
 
@@ -81,14 +81,14 @@
       </div>
     </div>
 
-    <div class="kpi-card kpi-clickable" id="kpiCardAlka1" onclick="window.selectPlantFilter('ALKA1')" title="Clic para filtrar ALKA 1">
+    <div class="kpi-card kpi-clickable" id="kpiCardAlka1" onclick="window.selectPlantFilter('ALKA1')" title="Clic para filtrar FANCOM 1">
       <div class="kpi-icon kpi-plant-ico">
         <span class="plant-led led-pending kpi-ico-led" data-plant-led="ALKA1"></span>
-        <span>A1</span>
+        <span>F1</span>
       </div>
       <div class="kpi-content">
         <div class="kpi-title-row">
-          <span class="kpi-title">ALKA 1 HOY</span>
+          <span class="kpi-title">FANCOM 1 HOY</span>
           <span class="kpi-src-tag hidden" id="kpiAlka1SrcTag">MQTT</span>
         </div>
         <span class="kpi-value" id="kpiTotalAlka1">0 <span>Und</span></span>
@@ -96,14 +96,14 @@
       </div>
     </div>
 
-    <div class="kpi-card kpi-clickable" id="kpiCardAlka2" onclick="window.selectPlantFilter('ALKA2')" title="Clic para filtrar ALKA 2">
+    <div class="kpi-card kpi-clickable" id="kpiCardAlka2" onclick="window.selectPlantFilter('ALKA2')" title="Clic para filtrar FANCOM 2">
       <div class="kpi-icon kpi-plant-ico">
         <span class="plant-led led-pending kpi-ico-led" data-plant-led="ALKA2"></span>
-        <span>A2</span>
+        <span>F2</span>
       </div>
       <div class="kpi-content">
         <div class="kpi-title-row">
-          <span class="kpi-title">ALKA 2 HOY</span>
+          <span class="kpi-title">FANCOM 2 HOY</span>
           <span class="kpi-src-tag hidden" id="kpiAlka2SrcTag">MQTT</span>
         </div>
         <span class="kpi-value" id="kpiTotalAlka2">0 <span>Und</span></span>
@@ -111,14 +111,14 @@
       </div>
     </div>
 
-    <div class="kpi-card kpi-clickable" id="kpiCardPalmas" onclick="window.selectPlantFilter('PALMAS')" title="Clic para filtrar ALKA PALMAS">
+    <div class="kpi-card kpi-clickable" id="kpiCardPalmas" onclick="window.selectPlantFilter('PALMAS')" title="Clic para filtrar HOTRACO PALMAS">
       <div class="kpi-icon kpi-plant-ico">
         <span class="plant-led led-pending kpi-ico-led" data-plant-led="PALMAS"></span>
-        <span>PL</span>
+        <span>HP</span>
       </div>
       <div class="kpi-content">
         <div class="kpi-title-row">
-          <span class="kpi-title">ALKA PALMAS HOY</span>
+          <span class="kpi-title">HOTRACO PALMAS HOY</span>
           <span class="kpi-src-tag hidden" id="kpiPalmasSrcTag">MQTT</span>
         </div>
         <span class="kpi-value" id="kpiTotalPalmas">0 <span>Und</span></span>
@@ -131,9 +131,9 @@
   <section class="filter-toolbar">
     <div class="plant-pills" id="plantPills">
       <button class="plant-pill active" data-planta="TODAS">Todo Cauca (38)</button>
-      <button class="plant-pill" data-planta="ALKA1"><span class="plant-led led-pending" id="ledPillAlka1" title="Esperando dato nuevo diferente al inicial"></span><span>ALKA 1 (1–20)</span></button>
-      <button class="plant-pill" data-planta="ALKA2"><span class="plant-led led-pending" id="ledPillAlka2" title="Esperando dato nuevo diferente al inicial"></span><span>ALKA 2 (21–30)</span></button>
-      <button class="plant-pill" data-planta="PALMAS"><span class="plant-led led-pending" id="ledPillPalmas" title="Esperando dato nuevo diferente al inicial"></span><span>ALKA PALMAS (1–8)</span></button>
+      <button class="plant-pill" data-planta="ALKA1"><span class="plant-led led-pending" id="ledPillAlka1" title="Esperando dato nuevo diferente al inicial"></span><span>FANCOM 1 (1–20)</span></button>
+      <button class="plant-pill" data-planta="ALKA2"><span class="plant-led led-pending" id="ledPillAlka2" title="Esperando dato nuevo diferente al inicial"></span><span>FANCOM 2 (21–30)</span></button>
+      <button class="plant-pill" data-planta="PALMAS"><span class="plant-led led-pending" id="ledPillPalmas" title="Esperando dato nuevo diferente al inicial"></span><span>HOTRACO PALMAS (1–8)</span></button>
     </div>
 
     <div class="date-range-box">
@@ -353,15 +353,15 @@
           <h3>&#128193; Carpetas Google Drive por Planta</h3>
           <p class="panel-sub" style="margin: 4px 0 10px;">IDs fijos administrados desde el repositorio (solo lectura).</p>
           <div class="form-group">
-            <label for="inputFolderAlka1">ALKA 1 (Galpones 1–20)</label>
+            <label for="inputFolderAlka1">FANCOM 1 (Galpones 1–20)</label>
             <input type="text" id="inputFolderAlka1" readonly disabled>
           </div>
           <div class="form-group">
-            <label for="inputFolderAlka2">ALKA 2 (Galpones 21–30)</label>
+            <label for="inputFolderAlka2">FANCOM 2 (Galpones 21–30)</label>
             <input type="text" id="inputFolderAlka2" readonly disabled>
           </div>
           <div class="form-group">
-            <label for="inputFolderPalmas">ALKA PALMAS (Galpones 1–8)</label>
+            <label for="inputFolderPalmas">HOTRACO PALMAS (Galpones 1–8)</label>
             <input type="text" id="inputFolderPalmas" readonly disabled>
           </div>
           <div class="form-group">
@@ -402,19 +402,19 @@
           </div>
           <div class="mqtt-topics-grid">
             <div class="form-group">
-              <label for="inputMqttTopicPx1">ALKA 1 · PX1 (Galpones 1–10)</label>
+              <label for="inputMqttTopicPx1">FANCOM 1 · PX1 (Galpones 1–10)</label>
               <input type="text" id="inputMqttTopicPx1" readonly disabled>
             </div>
             <div class="form-group">
-              <label for="inputMqttTopicPx2">ALKA 1 · PX2 (Galpones 11–20)</label>
+              <label for="inputMqttTopicPx2">FANCOM 1 · PX2 (Galpones 11–20)</label>
               <input type="text" id="inputMqttTopicPx2" readonly disabled>
             </div>
             <div class="form-group">
-              <label for="inputMqttTopicPx3">ALKA 2 · PX3 (Galpones 21–30)</label>
+              <label for="inputMqttTopicPx3">FANCOM 2 · PX3 (Galpones 21–30)</label>
               <input type="text" id="inputMqttTopicPx3" readonly disabled>
             </div>
             <div class="form-group">
-              <label for="inputMqttTopicPalmas">ALKA PALMAS · PXPALMAS (Galpones 1–8)</label>
+              <label for="inputMqttTopicPalmas">HOTRACO PALMAS · PXPALMAS (Galpones 1–8)</label>
               <input type="text" id="inputMqttTopicPalmas" readonly disabled>
             </div>
           </div>
@@ -431,7 +431,7 @@
     <div class="login-modal">
       <img src="Kikes_image_1.png" alt="KIKES" class="login-logo">
       <h2>KIKES HUEVO · CAUCA</h2>
-      <p class="login-subtitle">ALKA 1 · ALKA 2 · ALKA PALMAS</p>
+      <p class="login-subtitle">FANCOM 1 · FANCOM 2 · HOTRACO PALMAS</p>
       <p class="login-desc">Inicia sesión con tu cuenta de Google para consolidar la producción de toda la Seccional Cauca en SQLite.</p>
       <button id="btnGoogleLogin" class="btn-google-login">
         <svg viewBox="0 0 24 24" width="20" height="20">
@@ -448,6 +448,6 @@
   <div id="toastContainer" class="toast-container"></div>
 
   <script src="sqlite-store.js?v=7"></script>
-  <script src="app.js?v=26"></script>
+  <script src="app.js?v=27"></script>
 </body>
 </html>
