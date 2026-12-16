@@ -52,6 +52,7 @@ const PLANTS = [
 const CAUCA_CONSOLIDATED_FOLDER_ID = '1OlZQIeF3ud7EE0SxLg9J2tNJigyKxhAs';
 const EGIPTO_AGES_SHEET_ID = '1MFOB0NtPVkNIaZytmyidxw8OWj1mb3H7ZHKs8_VxKX8';
 const REQUIRED_SCOPE_VERSION = 'v2_sheets';
+const AJUSTES_ALLOWED_EMAIL = 'andres.platarrueda@kikes.com.co';
 
 const MQTT_TOPIC_DEFS = [
   { key: 'PX1', label: 'FANCOM 1 · PX1 (1–10)', plantId: 'ALKA1', minGalpon: 1, maxGalpon: 10, defaultTopic: '@/KIKES/ALKA1/PX1/CONTEO' },
@@ -184,6 +185,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       logoutGoogle();
     } else if (State.accessToken && Date.now() < State.tokenExpiry) {
       updateUserUI();
+      refreshUserInfoInBackground();
       hideLoginModal();
       syncCaucaFromDrive(false);
     } else {
@@ -336,7 +338,38 @@ function hideLoginModal() {
   document.getElementById('loginOverlay')?.classList.add('hidden');
 }
 
+function canAccessAjustes() {
+  const hasValidToken = !!(State.accessToken && Date.now() < State.tokenExpiry);
+  if (!hasValidToken) return false;
+  const email = String(State.userInfo?.email || '').trim().toLowerCase();
+  return email === AJUSTES_ALLOWED_EMAIL;
+}
+
+function refreshUserInfoInBackground() {
+  if (!State.accessToken || Date.now() >= State.tokenExpiry || State.userInfo?.email) return;
+  fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
+    headers: { Authorization: `Bearer ${State.accessToken}` }
+  }).then((r) => (r.ok ? r.json() : null)).then((u) => {
+    if (u && u.email) {
+      State.userInfo = u;
+      localStorage.setItem(CONFIG.STORAGE_KEYS.USER_INFO, JSON.stringify(u));
+      updateUserUI();
+    }
+  }).catch(() => {});
+}
+
 function updateUserUI() {
+  const allowAjustes = canAccessAjustes();
+  const btnAjustes = document.getElementById('btnTabAjustes') || document.querySelector('.tab-btn[data-tab="tabAjustes"]');
+  const tabAjustes = document.getElementById('tabAjustes');
+  if (btnAjustes) btnAjustes.classList.toggle('hidden', !allowAjustes);
+  if (!allowAjustes && tabAjustes && (!tabAjustes.classList.contains('hidden') || btnAjustes?.classList.contains('active-tab'))) {
+    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active-tab'));
+    document.querySelectorAll('.tab-content').forEach((c) => c.classList.add('hidden'));
+    document.querySelector('.tab-btn[data-tab="tabEnVivo"]')?.classList.add('active-tab');
+    document.getElementById('tabEnVivo')?.classList.remove('hidden');
+  }
+
   const email = State.userInfo?.email || 'Sin sesión';
   const name = State.userInfo?.name || email;
   document.getElementById('lblUserEmail').textContent = email;
@@ -465,13 +498,13 @@ function connectMqttClient() {
   disconnectMqttClient();
 
   if (!State.mqttCfg.enabled) {
-    setMqttVisual('offline', 'MQTT apagado');
+    setMqttVisual('offline', 'LIVE apagado');
     renderMqttDebugList();
     return;
   }
 
   if (typeof mqtt === 'undefined' || typeof mqtt.connect !== 'function') {
-    setMqttVisual('offline', 'MQTT lib no cargada');
+    setMqttVisual('offline', 'LIVE lib no cargada');
     return;
   }
 
@@ -480,11 +513,11 @@ function connectMqttClient() {
     MQTT_TOPIC_DEFS.map((d) => State.mqttCfg.topics[d.key]).filter(Boolean)
   ));
   if (topics.length === 0) {
-    setMqttVisual('offline', 'MQTT sin tópicos');
+    setMqttVisual('offline', 'LIVE sin tópicos');
     return;
   }
 
-  setMqttVisual('connecting', 'MQTT: Conectando...');
+  setMqttVisual('connecting', 'LIVE: Conectando...');
 
   mqttClient = mqtt.connect(brokerUrl, {
     clientId: 'KIKES_CAUCA_PWA_' + Math.random().toString(16).slice(2, 8),
@@ -496,18 +529,18 @@ function connectMqttClient() {
   mqttClient.on('connect', () => {
     mqttClient.subscribe(topics, { qos: 0 }, (err) => {
       if (err) {
-        setMqttVisual('offline', 'MQTT: Error suscr.');
+        setMqttVisual('offline', 'LIVE: Error suscr.');
         return;
       }
       updateMqttStatusLabel();
     });
   });
 
-  mqttClient.on('reconnect', () => setMqttVisual('connecting', 'MQTT: Reconectando...'));
+  mqttClient.on('reconnect', () => setMqttVisual('connecting', 'LIVE: Reconectando...'));
   mqttClient.on('close', () => {
-    if (State.mqttCfg.enabled) setMqttVisual('connecting', 'MQTT: Esperando red');
+    if (State.mqttCfg.enabled) setMqttVisual('connecting', 'LIVE: Esperando red');
   });
-  mqttClient.on('error', () => setMqttVisual('offline', 'MQTT: Error conexión'));
+  mqttClient.on('error', () => setMqttVisual('offline', 'LIVE: Error conexión'));
   mqttClient.on('message', (topic, payloadBuffer, packet) => {
     handleIncomingMqttMessage(topic, payloadBuffer ? payloadBuffer.toString() : '', !!packet?.retain);
   });
@@ -668,11 +701,11 @@ function updateMqttStatusLabel() {
     const timePart = latestIso
       ? ` · ${labelName ? labelName + ' ' : ''}${new Date(latestIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
       : '';
-    setMqttVisual('online', `MQTT: ${receivedCount}/${MQTT_TOPIC_DEFS.length}${timePart}`);
+    setMqttVisual('online', `LIVE: ${receivedCount}/${MQTT_TOPIC_DEFS.length}${timePart}`);
   } else if (State.mqttCfg.enabled) {
-    setMqttVisual('connecting', `MQTT (${receivedCount}/${MQTT_TOPIC_DEFS.length})`);
+    setMqttVisual('connecting', `LIVE (${receivedCount}/${MQTT_TOPIC_DEFS.length})`);
   } else {
-    setMqttVisual('offline', 'MQTT apagado');
+    setMqttVisual('offline', 'LIVE apagado');
   }
 
   renderMqttDebugList();
@@ -1707,9 +1740,9 @@ function selectGalponReadingToday(sqliteRow, sqliteTime, mqttSlot, galponNum, mo
 }
 
 function getSourceBadgeMeta(source) {
-  if (source === 'MQTT') return { cls: 'src-mqtt', text: 'MQTT' };
+  if (source === 'MQTT') return { cls: 'src-mqtt', text: 'LIVE' };
   if (source === 'DRIVE') return { cls: 'src-drive', text: 'Archivo' };
-  if (source === 'MIX') return { cls: 'src-mix', text: 'MQTT+Arch' };
+  if (source === 'MIX') return { cls: 'src-mix', text: 'LIVE+Arch' };
   return { cls: 'src-none', text: 'Sin dato' };
 }
 
@@ -2181,7 +2214,7 @@ function buildPlantSectionRender(plant, section, byNum, recentCutoff, isToday = 
     let srcLabel = 'Sin dato';
     let metaCls = 'is-none-txt';
     if (gSrc === 'MQTT') {
-      srcLabel = 'MQTT';
+      srcLabel = 'LIVE';
       metaCls = 'is-mqtt-txt';
     } else if (gSrc === 'DRIVE') {
       srcLabel = 'Archivo';
@@ -2260,7 +2293,7 @@ function renderMonitorView() {
   const todayStr = getLocalDateStr();
   const fecha = document.getElementById('selectFechaMonitor').value || todayStr;
   const isToday = fecha === todayStr;
-  const modeLabel = isToday ? (State.hoySource === 'mqtt' ? 'Solo MQTT' : State.hoySource === 'drive' ? 'Solo SQLite/Drive' : 'Auto MQTT+SQLite') : 'Histórico SQLite';
+  const modeLabel = isToday ? (State.hoySource === 'mqtt' ? 'Solo LIVE' : State.hoySource === 'drive' ? 'Solo SQLite/Drive' : 'Auto LIVE+SQLite') : 'Histórico SQLite';
   document.getElementById('lblMonitorFecha').textContent = `Mostrando fecha: ${fecha} · ${modeLabel}`;
 
   const agesMap = CaucaSQLite.getDayAgesMap(fecha);
@@ -3274,6 +3307,7 @@ function initEventListeners() {
 
   document.querySelectorAll('.tab-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
+      if (btn.dataset.tab === 'tabAjustes' && !canAccessAjustes()) return;
       document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active-tab'));
       document.querySelectorAll('.tab-content').forEach((c) => c.classList.add('hidden'));
       btn.classList.add('active-tab');
@@ -3365,7 +3399,7 @@ function initEventListeners() {
 
   document.getElementById('btnGuardarMqtt')?.addEventListener('click', () => {
     saveMqttSettingsFromUi(true);
-    showToast('Configuración MQTT guardada y reconectando.', 'success');
+    showToast('Configuración LIVE guardada y reconectando.', 'success');
   });
 
   // Ajustes (carpetas Google Drive siempre fijas desde código)
